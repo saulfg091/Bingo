@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>¡Súper Bingo TV!</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
   <style>
     /* Theme Tokens */
     :root, [data-theme="kids"] {
@@ -1482,6 +1484,263 @@
       margin-top: 14px;
       flex-wrap: wrap;
     }
+
+    /* Multiplayer Room Modal & Mobile Player View */
+    .room-btn-live {
+      background: linear-gradient(135deg, #10b981, #059669) !important;
+      border-color: #ffffff !important;
+      color: #ffffff !important;
+      box-shadow: 0 3px 0 #047857 !important;
+    }
+    .room-code-box {
+      font-size: clamp(2rem, 4vw, 2.8rem);
+      font-weight: 900;
+      letter-spacing: 0.18em;
+      color: #0369a1;
+      background: #e0f2fe;
+      border: 4px dashed #0284c7;
+      border-radius: 18px;
+      padding: 10px 22px;
+      text-align: center;
+      margin: 8px auto;
+      user-select: all;
+    }
+    .qr-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #ffffff;
+      border: 4px solid #bae6fd;
+      border-radius: 18px;
+      padding: 12px;
+      width: 196px;
+      height: 196px;
+      margin: 10px auto;
+    }
+    .qr-wrap img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+    .players-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .player-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: #dcfce7;
+      color: #166534;
+      border: 2px solid #86efac;
+      font-weight: 800;
+      font-size: 0.85rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .room-input {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 2px solid #cbd5e1;
+      font-size: 1rem;
+      font-weight: 800;
+      font-family: inherit;
+      color: #0f172a;
+      background: #f8fafc;
+    }
+    .player-view {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: linear-gradient(170deg, #38bdf8 0%, #e0f2fe 58%, #fef9c3 100%);
+      color: #0f172a;
+      padding: 12px;
+      overflow-y: auto;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .player-view.show { display: flex; }
+    .pv-card {
+      width: 100%;
+      max-width: 720px;
+      background: rgba(255, 255, 255, 0.96);
+      border: 4px solid #ffffff;
+      border-radius: 24px;
+      padding: 14px;
+      box-shadow: 0 12px 30px rgba(14, 116, 144, 0.2);
+    }
+    .pv-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pv-name { font-size: 1.15rem; font-weight: 900; color: #0369a1; }
+    .pv-conn {
+      font-size: 0.82rem;
+      font-weight: 800;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .pv-conn.online { background: #dcfce7; color: #166534; }
+    .pv-conn.err { background: #fee2e2; color: #991b1b; }
+    .pv-live-ball-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 8px;
+    }
+    .pv-ball {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 25%, #fff, #fbbf24 58%, #d97706);
+      border: 4px solid #fff;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.9rem;
+      font-weight: 900;
+      color: #0f172a;
+      flex-shrink: 0;
+    }
+    .pv-recent {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .pv-recent-pill {
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 2px solid #bae6fd;
+      font-weight: 900;
+      font-size: 0.92rem;
+      padding: 4px 9px;
+      border-radius: 999px;
+    }
+    .pv-feedback {
+      text-align: center;
+      font-weight: 900;
+      font-size: 0.98rem;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: #e0f2fe;
+      color: #0369a1;
+      margin-top: 10px;
+    }
+    .pv-feedback.ok { background: #dcfce7; color: #166534; border: 2px solid #22c55e; }
+    .pv-feedback.bad { background: #fee2e2; color: #991b1b; border: 2px solid #ef4444; }
+    .pv-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .pv-claim-btn {
+      font-family: inherit;
+      font-weight: 900;
+      font-size: 1.1rem;
+      padding: 14px 10px;
+      border-radius: 18px;
+      border: 3px solid #fff;
+      cursor: pointer;
+      color: #fff;
+      box-shadow: 0 5px 0 rgba(0, 0, 0, 0.18);
+    }
+    .pv-claim-btn:active { transform: translateY(3px); }
+    .pv-claim-line { background: linear-gradient(180deg, #38bdf8, #0284c7); }
+    .pv-claim-bingo { background: linear-gradient(180deg, #f472b6, #db2777); }
+    .pv-sub-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Subtle Cookie / Technical Storage Banner */
+    .cookie-banner {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(760px, calc(100vw - 24px));
+      background: rgba(15, 23, 42, 0.96);
+      color: #f8fafc;
+      border: 3px solid #fbbf24;
+      border-radius: 20px;
+      padding: 12px 16px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+      z-index: 75;
+      flex-wrap: wrap;
+    }
+    .cookie-banner.show { display: flex; }
+    .cookie-banner p {
+      font-size: 0.84rem;
+      line-height: 1.4;
+      color: #e2e8f0;
+      flex: 1;
+      min-width: 220px;
+      font-weight: 600;
+    }
+    .cookie-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .cookie-btn {
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 800;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 2px solid transparent;
+      cursor: pointer;
+    }
+    .cookie-btn-accept { background: #fbbf24; color: #451a03; }
+    .cookie-btn-sec { background: #334155; color: #f8fafc; border-color: #64748b; }
+    .cookie-btn-link { background: transparent; color: #7dd3fc; text-decoration: underline; padding: 7px 8px; }
+
+    /* Legal Modal Tabs */
+    .legal-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .legal-tab {
+      border: 2px solid #cbd5e1;
+      background: #f1f5f9;
+      color: #475569;
+      font-family: inherit;
+      font-weight: 800;
+      font-size: 0.82rem;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .legal-tab.active {
+      background: #0ea5e9;
+      border-color: #0284c7;
+      color: #ffffff;
+    }
+    .legal-pane { display: none; font-size: 0.88rem; line-height: 1.55; color: #334155; }
+    .legal-pane.active { display: block; }
+    .legal-pane h4 { color: #0369a1; font-size: 0.98rem; margin: 10px 0 4px; }
+    .legal-pane p { margin-bottom: 8px; }
+    .legal-pane table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 0.8rem; }
+    .legal-pane th, .legal-pane td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+    .legal-pane th { background: #e0f2fe; color: #0369a1; }
   </style>
 </head>
 <body>
@@ -1543,6 +1802,13 @@
             <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
           </svg>
           <span>TV Completa</span>
+        </button>
+        <button class="icon-btn" id="roomBtn" type="button" title="Conectar móviles como cartones a la misma partida">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+            <line x1="12" y1="18" x2="12.01" y2="18"></line>
+          </svg>
+          <span id="roomBtnLabel">Sala</span>
         </button>
         <button class="icon-btn" id="cardBtn" type="button" title="Generar cartón oficial en ventana nueva">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -1636,6 +1902,7 @@
         <button class="btn-secondary btn-celebrate-line" id="lineBtn" type="button">🎉 ¡Línea!</button>
         <button class="btn-secondary btn-celebrate-bingo" id="bingoBtn" type="button">🏆 ¡Bingo!</button>
         <button class="btn-secondary" id="resetBtn" type="button">🔄 Nueva</button>
+        <button class="btn-secondary" id="legalBtn" type="button" title="Aviso legal, privacidad y cookies">⚖️ Legal</button>
       </div>
     </footer>
   </div>
@@ -1737,6 +2004,155 @@
       <div class="card-modal-actions">
         <button class="btn-primary" id="newCardBtn" type="button" style="padding:9px 20px; font-size:0.95rem;">🎲 Nuevo cartón</button>
         <button class="btn-secondary" id="openNewWinBtn" type="button" style="padding:9px 18px; font-size:0.92rem;">↗ Abrir en ventana</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Multiplayer Room Modal -->
+  <div class="modal-backdrop" id="roomModal">
+    <div class="modal-card">
+      <h3>📱 Conectar móviles a esta partida</h3>
+
+      <div id="roomHostPanel">
+        <p style="font-size:0.9rem; color:#475569; font-weight:700; line-height:1.4;">
+          Crea una sala en la tele para que cada persona abra su cartón en el móvil. Cuando pulsen <b>¡Línea!</b> o <b>¡Bingo!</b>, la tele lo comprueba sola.
+        </p>
+
+        <div id="roomStartArea" style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
+          <button class="btn-primary" id="createRoomBtn" type="button" style="padding:10px 22px; font-size:0.98rem;">📺 Crear sala en la TV</button>
+          <button class="btn-secondary" id="showJoinFormBtn" type="button" style="padding:10px 18px; font-size:0.92rem;">📱 Unirme con este móvil</button>
+        </div>
+
+        <div id="roomActiveArea" style="display:none; margin-top:12px;">
+          <div style="text-align:center; font-size:0.85rem; font-weight:800; color:#64748b;">Código de la sala:</div>
+          <div class="room-code-box" id="roomCodeDisplay">----</div>
+          <div class="qr-wrap" id="roomQrWrap"></div>
+          <div id="roomStatusText" style="text-align:center; font-size:0.84rem; font-weight:800; color:#0369a1; margin-top:6px;">Escanea el QR con la cámara del móvil</div>
+          <div style="margin-top:12px;">
+            <strong style="font-size:0.9rem; color:#1e293b;">Jugadores conectados (<span id="connectedCount">0</span>):</strong>
+            <div class="players-chips" id="playersChips">
+              <span style="font-size:0.82rem; color:#64748b; font-weight:700;">Esperando móviles…</span>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; justify-content:center; margin-top:14px; flex-wrap:wrap;">
+            <button class="btn-secondary" id="copyRoomLinkBtn" type="button" style="padding:8px 14px; font-size:0.86rem;">📋 Copiar enlace</button>
+            <button class="btn-danger" id="closeRoomBtn" type="button" style="padding:8px 14px; font-size:0.86rem;">Cerrar sala</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="roomJoinForm" style="display:none; margin-top:12px;">
+        <div class="modal-row" style="flex-direction:column; align-items:flex-start;">
+          <label for="joinCodeInput">Código de la sala (4 números)</label>
+          <input class="room-input" id="joinCodeInput" type="text" inputmode="numeric" maxlength="4" placeholder="Ej: 4821">
+        </div>
+        <div class="modal-row" style="flex-direction:column; align-items:flex-start;">
+          <label for="joinNameInput">Tu nombre</label>
+          <input class="room-input" id="joinNameInput" type="text" maxlength="18" placeholder="Ej: Lucas, Mamá, Papá…">
+        </div>
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+          <button class="btn-secondary" id="backToRoomStartBtn" type="button" style="padding:8px 14px; font-size:0.88rem;">Volver</button>
+          <button class="btn-primary" id="joinRoomConfirmBtn" type="button" style="padding:9px 20px; font-size:0.95rem;">Entrar a jugar</button>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-secondary" id="closeRoomModalBtn" type="button" style="padding:8px 16px; font-size:0.9rem;">Cerrar ventana</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dedicated Mobile Player View (when joining a TV room as a phone card) -->
+  <section class="player-view" id="playerView">
+    <div class="pv-card">
+      <div class="pv-top">
+        <div class="pv-name" id="pvPlayerName">Jugador</div>
+        <div class="pv-conn" id="pvConnBadge">🟡 Conectando…</div>
+      </div>
+      <div class="pv-live-ball-row">
+        <div class="pv-ball" id="pvLatestBall">?</div>
+        <div>
+          <div style="font-size:0.78rem; font-weight:800; color:#64748b; text-transform:uppercase;">Última bola en la TV</div>
+          <div class="pv-recent" id="pvRecentBalls" style="margin-top:4px;">
+            <span style="font-size:0.85rem; color:#64748b; font-weight:700;">Esperando primera bola…</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="pv-card">
+      <div id="pvCardContainer"></div>
+      <div class="pv-feedback" id="pvFeedback">Toca los números que salgan en la TV para tacharlos</div>
+      <div class="pv-actions">
+        <button class="pv-claim-btn pv-claim-line" id="pvClaimLineBtn" type="button">🎉 ¡Cantar LÍNEA!</button>
+        <button class="pv-claim-btn pv-claim-bingo" id="pvClaimBingoBtn" type="button">🏆 ¡Cantar BINGO!</button>
+      </div>
+      <div class="pv-sub-actions">
+        <button class="btn-secondary" id="pvNewCardBtn" type="button" style="padding:7px 14px; font-size:0.84rem;">🎲 Nuevo cartón</button>
+        <button class="btn-secondary" id="pvLeaveBtn" type="button" style="padding:7px 14px; font-size:0.84rem;">Salir de la sala</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Cookie / Local Storage Notice Banner -->
+  <div class="cookie-banner" id="cookieBanner" role="dialog" aria-label="Aviso de cookies y almacenamiento local">
+    <p>
+      Esta web <strong>no usa cookies de publicidad ni seguimiento</strong>. Solo utiliza almacenamiento local técnico en tu navegador para guardar la partida, tus preferencias y el idioma de voz.
+    </p>
+    <div class="cookie-actions">
+      <button class="cookie-btn cookie-btn-link" id="cookieMoreBtn" type="button">Ver políticas</button>
+      <button class="cookie-btn cookie-btn-sec" id="cookieRejectBtn" type="button">Solo necesarias</button>
+      <button class="cookie-btn cookie-btn-accept" id="cookieAcceptBtn" type="button">Aceptar</button>
+    </div>
+  </div>
+
+  <!-- Legal / Privacy / Cookies Modal -->
+  <div class="modal-backdrop" id="legalModal">
+    <div class="modal-card" style="max-width:620px;">
+      <h3>⚖️ Información Legal</h3>
+      <div class="legal-tabs" id="legalTabs">
+        <button class="legal-tab active" data-legal-tab="aviso" type="button">Aviso legal</button>
+        <button class="legal-tab" data-legal-tab="privacidad" type="button">Privacidad (RGPD)</button>
+        <button class="legal-tab" data-legal-tab="cookies" type="button">Cookies y datos locales</button>
+      </div>
+
+      <div class="legal-pane active" id="pane-aviso">
+        <h4>Uso exclusivamente recreativo</h4>
+        <p>¡Súper Bingo TV! es una aplicación web gratuita de <strong>entretenimiento familiar y educativo</strong>. <strong>No permite apuestas con dinero real</strong>, no ofrece premios económicos ni constituye un juego de azar regulado.</p>
+        <h4>Titular del sitio (LSSI-CE)</h4>
+        <p>Sitio web de uso personal/familiar sin ánimo de lucro. Si se publica con fines comerciales o en un dominio propio con ingresos, sustituye este apartado por tu nombre o razón social, NIF/CIF, domicilio y correo electrónico de contacto.</p>
+        <h4>Exención de responsabilidad</h4>
+        <p>La aplicación se ofrece «tal cual», sin garantías de disponibilidad ininterrumpida. El titular no se hace responsable de fallos de conexión en salas multijugador ni del mal uso que terceros hagan de la herramienta.</p>
+      </div>
+
+      <div class="legal-pane" id="pane-privacidad">
+        <h4>Responsable y tratamiento de datos</h4>
+        <p>Esta aplicación <strong>no dispone de base de datos ni servidor propio</strong>. No recopilamos, almacenamos ni vendemos datos personales, correos electrónicos ni direcciones IP en servidores del propietario.</p>
+        <h4>Sala multijugador (conexión P2P)</h4>
+        <p>Si usas la función opcional <em>Sala</em> para conectar móviles a la TV, el nombre que escribes y tu cartón se envían directamente entre navegadores mediante WebRTC usando el servidor de señalización público de PeerJS (<code>0.peerjs.com</code>) únicamente durante la partida activa.</p>
+        <h4>Derechos de los usuarios</h4>
+        <p>Puedes borrar cualquier dato local guardado en tu dispositivo en cualquier momento desde los ajustes de tu navegador (<em>Borrar datos del sitio</em>). También tienes derecho a reclamar ante la Agencia Española de Protección de Datos (AEPD) si consideras vulnerados tus derechos.</p>
+      </div>
+
+      <div class="legal-pane" id="pane-cookies">
+        <h4>¿Qué almacena esta web?</h4>
+        <p>No instalamos cookies de publicidad, analítica ni seguimiento de terceros. Solo usamos <code>localStorage</code> (almacenamiento técnico exento de consentimiento previo según la guía de la AEPD) para que la web funcione bien:</p>
+        <table>
+          <thead>
+            <tr><th>Clave</th><th>Finalidad</th><th>Tipo</th><th>Duración</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>super_bingo_tv_v3</code></td><td>Guardar bolas sacadas, diseño, voz y modalidad</td><td>Técnica</td><td>Local</td></tr>
+            <tr><td><code>bingo_player_name</code></td><td>Recordar el apodo en salas multijugador</td><td>Técnica</td><td>Local</td></tr>
+            <tr><td><code>bingo_cookie_notice_v1</code></td><td>Recordar que ya viste este aviso</td><td>Técnica</td><td>Local</td></tr>
+          </tbody>
+        </table>
+        <p>Los servicios de alojamiento (como Netlify o GitHub Pages) pueden registrar logs técnicos estándar de red según sus propias políticas de privacidad.</p>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-secondary" id="reopenCookieBannerBtn" type="button" style="padding:8px 14px; font-size:0.86rem;">Configurar aviso</button>
+        <button class="btn-primary" id="closeLegalModalBtn" type="button" style="padding:9px 22px; font-size:0.95rem;">Cerrar</button>
       </div>
     </div>
   </div>
@@ -3026,6 +3442,577 @@
         cardModal.classList.remove("show");
         openCardWindow();
       });
+
+
+      // ===== Multiplayer Sync (TV Host + Mobile Phone Cards via PeerJS) =====
+      const PEER_PREFIX = "superbingotv-sala-";
+      const roomBtn = document.getElementById("roomBtn");
+      const roomBtnLabel = document.getElementById("roomBtnLabel");
+      const roomModal = document.getElementById("roomModal");
+      const closeRoomModalBtn = document.getElementById("closeRoomModalBtn");
+      const createRoomBtn = document.getElementById("createRoomBtn");
+      const showJoinFormBtn = document.getElementById("showJoinFormBtn");
+      const roomStartArea = document.getElementById("roomStartArea");
+      const roomActiveArea = document.getElementById("roomActiveArea");
+      const roomJoinForm = document.getElementById("roomJoinForm");
+      const roomCodeDisplay = document.getElementById("roomCodeDisplay");
+      const roomQrWrap = document.getElementById("roomQrWrap");
+      const roomStatusText = document.getElementById("roomStatusText");
+      const connectedCountEl = document.getElementById("connectedCount");
+      const playersChipsEl = document.getElementById("playersChips");
+      const copyRoomLinkBtn = document.getElementById("copyRoomLinkBtn");
+      const closeRoomBtn = document.getElementById("closeRoomBtn");
+      const joinCodeInput = document.getElementById("joinCodeInput");
+      const joinNameInput = document.getElementById("joinNameInput");
+      const backToRoomStartBtn = document.getElementById("backToRoomStartBtn");
+      const joinRoomConfirmBtn = document.getElementById("joinRoomConfirmBtn");
+
+      // Player View DOM
+      const playerView = document.getElementById("playerView");
+      const pvPlayerName = document.getElementById("pvPlayerName");
+      const pvConnBadge = document.getElementById("pvConnBadge");
+      const pvLatestBall = document.getElementById("pvLatestBall");
+      const pvRecentBalls = document.getElementById("pvRecentBalls");
+      const pvCardContainer = document.getElementById("pvCardContainer");
+      const pvFeedback = document.getElementById("pvFeedback");
+      const pvClaimLineBtn = document.getElementById("pvClaimLineBtn");
+      const pvClaimBingoBtn = document.getElementById("pvClaimBingoBtn");
+      const pvNewCardBtn = document.getElementById("pvNewCardBtn");
+      const pvLeaveBtn = document.getElementById("pvLeaveBtn");
+
+      let hostPeer = null;
+      let hostRoomCode = "";
+      const hostConnections = new Map(); // peerId -> { conn, name, card }
+
+      let playerPeer = null;
+      let playerConn = null;
+      let playerRoomCode = "";
+      let playerName = "";
+      let playerMode = 90;
+      let playerCard = null;
+      let playerMarked = new Set();
+
+      function updateHostPlayersUI() {
+        const list = Array.from(hostConnections.values());
+        connectedCountEl.textContent = String(list.length);
+        roomBtnLabel.textContent = hostRoomCode ? ("Sala " + hostRoomCode + " (" + list.length + ")") : "Sala";
+        roomBtn.classList.toggle("room-btn-live", !!hostRoomCode);
+        playersChipsEl.innerHTML = "";
+        if (list.length === 0) {
+          const span = document.createElement("span");
+          span.style.cssText = "font-size:0.82rem; color:#64748b; font-weight:700;";
+          span.textContent = "Esperando móviles…";
+          playersChipsEl.appendChild(span);
+          return;
+        }
+        list.forEach(function (p) {
+          const chip = document.createElement("span");
+          chip.className = "player-chip";
+          chip.textContent = "🟢 " + (p.name || "Jugador");
+          playersChipsEl.appendChild(chip);
+        });
+      }
+
+      function broadcastStateToPlayers() {
+        if (!hostConnections.size) return;
+        const msg = {
+          type: "state",
+          mode: state.mode,
+          drawn: state.drawn
+        };
+        hostConnections.forEach(function (entry) {
+          if (entry.conn && entry.conn.open) {
+            try { entry.conn.send(msg); } catch (err) {}
+          }
+        });
+      }
+
+      function verifyClaimOnHost(claimType, card, drawnArr) {
+        if (!Array.isArray(card) || !card.length) {
+          return { ok: false, missing: [] };
+        }
+        const drawnSet = new Set(drawnArr);
+        if (claimType === "line") {
+          let bestMissing = null;
+          for (let r = 0; r < card.length; r++) {
+            const rowMissing = [];
+            let hasNum = false;
+            for (let c = 0; c < card[r].length; c++) {
+              const v = card[r][c];
+              if (v !== null && v !== "FREE") {
+                hasNum = true;
+                if (!drawnSet.has(v)) rowMissing.push(v);
+              }
+            }
+            if (hasNum && rowMissing.length === 0) {
+              return { ok: true, missing: [] };
+            }
+            if (hasNum && (bestMissing === null || rowMissing.length < bestMissing.length)) {
+              bestMissing = rowMissing;
+            }
+          }
+          return { ok: false, missing: bestMissing || [] };
+        } else {
+          const missing = [];
+          for (let r = 0; r < card.length; r++) {
+            for (let c = 0; c < card[r].length; c++) {
+              const v = card[r][c];
+              if (v !== null && v !== "FREE" && !drawnSet.has(v)) {
+                missing.push(v);
+              }
+            }
+          }
+          return { ok: missing.length === 0, missing: missing.slice(0, 8) };
+        }
+      }
+
+      function triggerVerifiedCelebration(claimType, winnerName) {
+        stopAuto();
+        resizeConfetti();
+        const isBingo = claimType === "bingo";
+        celebrationImg.src = isBingo ? TROPHY_SRC : MASCOT_SRC;
+        celebrationTitle.textContent = (isBingo ? "¡BINGO" : "¡LÍNEA") + " DE " + String(winnerName || "JUGADOR").toUpperCase() + "!";
+        celebrationSubtitle.textContent = "✅ Comprobado en la tele: todos los números han salido.";
+        celebrationOverlay.classList.add("show");
+        playCelebrationSound(isBingo);
+        playVoiceOrAudio(
+          isBingo ? "bingo" : "linea",
+          isBingo ? ("¡Bingo de " + winnerName + "! ¡Felicidades!") : ("¡Línea de " + winnerName + "! ¡Muy bien!")
+        );
+        const w = confettiCanvas.width;
+        const h = confettiCanvas.height;
+        fireCannon(0, h * 0.85, isBingo ? 90 : 60, 0.9, -Math.PI * 0.32);
+        fireCannon(w, h * 0.85, isBingo ? 90 : 60, 0.9, -Math.PI * 0.68);
+        launchBalloons(isBingo ? 14 : 7);
+        if (isBingo) {
+          fireFirework(w * 0.25, h * 0.25, 36);
+          setTimeout(function () { fireFirework(w * 0.75, h * 0.22, 36); }, 320);
+          setTimeout(function () { fireFirework(w * 0.5, h * 0.18, 42); }, 650);
+        }
+      }
+
+      function getRoomUrl(code) {
+        return location.origin + location.pathname + "?sala=" + encodeURIComponent(code);
+      }
+
+      function renderRoomQR(url) {
+        roomQrWrap.innerHTML = "";
+        if (typeof window.qrcode === "function") {
+          const qr = window.qrcode(0, "M");
+          qr.addData(url);
+          qr.make();
+          roomQrWrap.innerHTML = qr.createImgTag(5, 4);
+        } else {
+          const txt = document.createElement("div");
+          txt.style.cssText = "font-size:0.78rem; color:#475569; text-align:center; padding:8px; font-weight:700;";
+          txt.textContent = "QR no disponible sin internet. Usa el código de arriba.";
+          roomQrWrap.appendChild(txt);
+        }
+      }
+
+      function startHostRoom() {
+        if (typeof window.Peer !== "function") {
+          showToast("No se pudo cargar el sistema de salas (revisa internet)");
+          return;
+        }
+        closeHostRoom();
+        const code = String(Math.floor(1000 + Math.random() * 9000));
+        hostRoomCode = code;
+        roomStartArea.style.display = "none";
+        roomJoinForm.style.display = "none";
+        roomActiveArea.style.display = "block";
+        roomCodeDisplay.textContent = code;
+        roomStatusText.textContent = "Creando sala…";
+        renderRoomQR(getRoomUrl(code));
+        updateHostPlayersUI();
+
+        try {
+          hostPeer = new window.Peer(PEER_PREFIX + code);
+        } catch (err) {
+          roomStatusText.textContent = "No se pudo iniciar la sala";
+          return;
+        }
+
+        hostPeer.on("open", function () {
+          roomStatusText.textContent = "🟢 Sala lista: escanea el QR con los móviles";
+        });
+
+        hostPeer.on("error", function (err) {
+          if (err && err.type === "unavailable-id") {
+            startHostRoom();
+          } else {
+            roomStatusText.textContent = "Error de conexión en la sala";
+          }
+        });
+
+        hostPeer.on("connection", function (conn) {
+          conn.on("open", function () {
+            hostConnections.set(conn.peer, { conn: conn, name: "Jugador", card: null });
+            updateHostPlayersUI();
+            conn.send({ type: "state", mode: state.mode, drawn: state.drawn });
+          });
+
+          conn.on("data", function (data) {
+            if (!data || typeof data !== "object") return;
+            const entry = hostConnections.get(conn.peer) || { conn: conn, name: "Jugador", card: null };
+            if (data.type === "join") {
+              entry.name = String(data.name || "Jugador").slice(0, 18);
+              if (data.card) entry.card = data.card;
+              hostConnections.set(conn.peer, entry);
+              updateHostPlayersUI();
+              showToast("📱 " + entry.name + " se ha unido a la partida");
+            } else if (data.type === "cardUpdate") {
+              entry.card = data.card;
+              hostConnections.set(conn.peer, entry);
+            } else if (data.type === "claim") {
+              const claimType = data.claim === "bingo" ? "bingo" : "line";
+              const cardToCheck = data.card || entry.card;
+              const name = entry.name || String(data.name || "Jugador");
+              const res = verifyClaimOnHost(claimType, cardToCheck, state.drawn);
+              conn.send({
+                type: "claimResult",
+                claim: claimType,
+                ok: res.ok,
+                missing: res.missing
+              });
+              if (res.ok) {
+                triggerVerifiedCelebration(claimType, name);
+                hostConnections.forEach(function (other) {
+                  if (other.conn && other.conn.open && other.conn.peer !== conn.peer) {
+                    try {
+                      other.conn.send({
+                        type: "notice",
+                        text: (claimType === "bingo" ? "🏆 ¡BINGO verificado de " : "🎉 ¡LÍNEA verificada de ") + name + "!"
+                      });
+                    } catch (e) {}
+                  }
+                });
+              } else {
+                const missTxt = res.missing.length ? res.missing.join(", ") : "números";
+                showToast("❌ " + name + " cantó " + (claimType === "bingo" ? "Bingo" : "Línea") + ", pero faltan: " + missTxt);
+              }
+            }
+          });
+
+          conn.on("close", function () {
+            hostConnections.delete(conn.peer);
+            updateHostPlayersUI();
+          });
+        });
+      }
+
+      function closeHostRoom() {
+        hostConnections.forEach(function (entry) {
+          try { entry.conn.close(); } catch (e) {}
+        });
+        hostConnections.clear();
+        if (hostPeer) {
+          try { hostPeer.destroy(); } catch (e) {}
+          hostPeer = null;
+        }
+        hostRoomCode = "";
+        roomActiveArea.style.display = "none";
+        roomStartArea.style.display = "flex";
+        updateHostPlayersUI();
+      }
+
+      // Hook broadcast into renderUI seamlessly
+      const _origRenderUI = renderUI;
+      renderUI = function (animatePop) {
+        _origRenderUI(animatePop);
+        if (hostRoomCode) broadcastStateToPlayers();
+      };
+
+      // ===== Mobile Player Functions =====
+      function renderPlayerCard() {
+        const grid = document.createElement("div");
+        grid.className = playerMode === 90 ? "card-grid-90" : "card-grid-75";
+        if (playerMode === 75) {
+          ["B", "I", "N", "G", "O"].forEach(function (l) {
+            const h = document.createElement("div");
+            h.className = "card-head";
+            h.textContent = l;
+            grid.appendChild(h);
+          });
+        }
+        playerCard.forEach(function (row) {
+          row.forEach(function (val) {
+            const d = document.createElement("div");
+            if (val === null) {
+              d.className = "card-cell empty";
+            } else if (val === "FREE") {
+              d.className = "card-cell free marked";
+              d.textContent = "⭐";
+            } else {
+              d.className = "card-cell" + (playerMarked.has(val) ? " marked" : "");
+              d.textContent = String(val);
+              d.addEventListener("click", function () {
+                if (playerMarked.has(val)) playerMarked.delete(val);
+                else playerMarked.add(val);
+                d.classList.toggle("marked");
+              });
+            }
+            grid.appendChild(d);
+          });
+        });
+        pvCardContainer.innerHTML = "";
+        pvCardContainer.appendChild(grid);
+      }
+
+      function regeneratePlayerCard() {
+        playerMarked.clear();
+        playerCard = playerMode === 90 ? generateCard90() : generateCard75();
+        renderPlayerCard();
+        pvFeedback.className = "pv-feedback";
+        pvFeedback.textContent = "Cartón nuevo listo. ¡Suerte!";
+        if (playerConn && playerConn.open) {
+          try { playerConn.send({ type: "cardUpdate", card: playerCard }); } catch (e) {}
+        }
+      }
+
+      function updatePlayerLiveStrip(drawn) {
+        const latest = drawn.length ? drawn[drawn.length - 1] : null;
+        pvLatestBall.textContent = latest === null ? "?" : String(latest);
+        if (latest !== null) {
+          const c = getColorForNumber(latest);
+          pvLatestBall.style.background = "radial-gradient(circle at 30% 25%, #fff, " + c.main + " 58%, " + c.dark + ")";
+          pvLatestBall.style.color = "#ffffff";
+        }
+        const recent = drawn.slice(0, -1).slice(-5).reverse();
+        pvRecentBalls.innerHTML = "";
+        if (!recent.length) {
+          pvRecentBalls.innerHTML = '<span style="font-size:0.84rem; color:#64748b; font-weight:700;">' + (latest === null ? "Esperando primera bola…" : "Primera bola sacada") + '</span>';
+          return;
+        }
+        recent.forEach(function (n) {
+          const p = document.createElement("span");
+          p.className = "pv-recent-pill";
+          p.textContent = String(n);
+          pvRecentBalls.appendChild(p);
+        });
+      }
+
+      function joinRoomAsPlayer(code, name) {
+        if (typeof window.Peer !== "function") {
+          showToast("No se pudo cargar la conexión de sala (revisa internet)");
+          return;
+        }
+        code = String(code || "").replace(/\D/g, "").slice(0, 4);
+        name = String(name || "Jugador").trim().slice(0, 18) || "Jugador";
+        if (code.length !== 4) {
+          showToast("Introduce el código de 4 números de la TV");
+          return;
+        }
+        playerRoomCode = code;
+        playerName = name;
+        try { localStorage.setItem("bingo_player_name", name); } catch (e) {}
+
+        roomModal.classList.remove("show");
+        playerView.classList.add("show");
+        pvPlayerName.textContent = "🎟️ " + name + " · Sala " + code;
+        pvConnBadge.className = "pv-conn";
+        pvConnBadge.textContent = "🟡 Conectando…";
+        pvFeedback.className = "pv-feedback";
+        pvFeedback.textContent = "Conectando con la tele…";
+        playerCard = playerMode === 90 ? generateCard90() : generateCard75();
+        playerMarked.clear();
+        renderPlayerCard();
+
+        if (playerPeer) { try { playerPeer.destroy(); } catch (e) {} }
+        playerPeer = new window.Peer();
+
+        playerPeer.on("open", function () {
+          playerConn = playerPeer.connect(PEER_PREFIX + code, { reliable: true });
+          playerConn.on("open", function () {
+            pvConnBadge.className = "pv-conn online";
+            pvConnBadge.textContent = "🟢 Conectado a la TV";
+            pvFeedback.textContent = "¡Conectado! Toca los números que salgan en la tele";
+            playerConn.send({ type: "join", name: playerName, card: playerCard });
+          });
+          playerConn.on("data", function (data) {
+            if (!data || typeof data !== "object") return;
+            if (data.type === "state") {
+              if ((data.mode === 75 || data.mode === 90) && data.mode !== playerMode) {
+                playerMode = data.mode;
+                regeneratePlayerCard();
+              }
+              if (Array.isArray(data.drawn)) {
+                updatePlayerLiveStrip(data.drawn);
+              }
+            } else if (data.type === "claimResult") {
+              if (data.ok) {
+                pvFeedback.className = "pv-feedback ok";
+                pvFeedback.textContent = data.claim === "bingo"
+                  ? "🏆 ¡¡¡BINGO VERIFICADO EN LA TV!!! ¡Enhorabuena!"
+                  : "🎉 ¡LÍNEA VERIFICADA EN LA TV! ¡Muy bien!";
+                launchBalloons(data.claim === "bingo" ? 12 : 6);
+              } else {
+                const miss = Array.isArray(data.missing) && data.missing.length ? data.missing.join(", ") : "algunos números";
+                pvFeedback.className = "pv-feedback bad";
+                pvFeedback.textContent = "❌ Aún no es " + (data.claim === "bingo" ? "Bingo" : "Línea") + ". Faltan: " + miss;
+              }
+            } else if (data.type === "notice" && data.text) {
+              showToast(data.text);
+            }
+          });
+          playerConn.on("close", function () {
+            pvConnBadge.className = "pv-conn err";
+            pvConnBadge.textContent = "🔴 Desconectado";
+          });
+          playerConn.on("error", function () {
+            pvConnBadge.className = "pv-conn err";
+            pvConnBadge.textContent = "🔴 Sin conexión con la TV";
+          });
+        });
+
+        playerPeer.on("error", function () {
+          pvConnBadge.className = "pv-conn err";
+          pvConnBadge.textContent = "🔴 No se encontró la sala";
+          pvFeedback.className = "pv-feedback bad";
+          pvFeedback.textContent = "Comprueba que la sala " + code + " esté abierta en la TV";
+        });
+      }
+
+      function sendPlayerClaim(claimType) {
+        if (!playerConn || !playerConn.open) {
+          showToast("No estás conectado a la TV");
+          return;
+        }
+        pvFeedback.className = "pv-feedback";
+        pvFeedback.textContent = "Comprobando tu " + (claimType === "bingo" ? "Bingo" : "Línea") + " en la tele…";
+        playerConn.send({
+          type: "claim",
+          claim: claimType,
+          name: playerName,
+          card: playerCard
+        });
+      }
+
+      function leavePlayerView() {
+        if (playerPeer) { try { playerPeer.destroy(); } catch (e) {} playerPeer = null; }
+        playerConn = null;
+        playerView.classList.remove("show");
+      }
+
+      // Wire room buttons
+      roomBtn.addEventListener("click", function () {
+        roomJoinForm.style.display = "none";
+        roomStartArea.style.display = hostRoomCode ? "none" : "flex";
+        roomActiveArea.style.display = hostRoomCode ? "block" : "none";
+        roomModal.classList.add("show");
+      });
+      closeRoomModalBtn.addEventListener("click", function () { roomModal.classList.remove("show"); });
+      roomModal.addEventListener("click", function (e) { if (e.target === roomModal) roomModal.classList.remove("show"); });
+      createRoomBtn.addEventListener("click", startHostRoom);
+      showJoinFormBtn.addEventListener("click", function () {
+        roomStartArea.style.display = "none";
+        roomActiveArea.style.display = "none";
+        roomJoinForm.style.display = "block";
+        try { joinNameInput.value = localStorage.getItem("bingo_player_name") || ""; } catch (e) {}
+      });
+      backToRoomStartBtn.addEventListener("click", function () {
+        roomJoinForm.style.display = "none";
+        roomStartArea.style.display = hostRoomCode ? "none" : "flex";
+        roomActiveArea.style.display = hostRoomCode ? "block" : "none";
+      });
+      joinRoomConfirmBtn.addEventListener("click", function () {
+        joinRoomAsPlayer(joinCodeInput.value, joinNameInput.value);
+      });
+      closeRoomBtn.addEventListener("click", closeHostRoom);
+      copyRoomLinkBtn.addEventListener("click", function () {
+        const url = getRoomUrl(hostRoomCode);
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(function () { showToast("Enlace copiado"); }).catch(function () {});
+        } else {
+          const inp = document.createElement("input");
+          inp.value = url;
+          document.body.appendChild(inp);
+          inp.select();
+          try { document.execCommand("copy"); showToast("Enlace copiado"); } catch (e) {}
+          inp.remove();
+        }
+      });
+
+      pvClaimLineBtn.addEventListener("click", function () { sendPlayerClaim("line"); });
+      pvClaimBingoBtn.addEventListener("click", function () { sendPlayerClaim("bingo"); });
+      pvNewCardBtn.addEventListener("click", regeneratePlayerCard);
+      pvLeaveBtn.addEventListener("click", leavePlayerView);
+
+      // Auto-open join prompt when scanned from QR (?sala=1234)
+      (function checkUrlRoom() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const sala = params.get("sala");
+          if (sala && /^\d{4}$/.test(sala)) {
+            joinCodeInput.value = sala;
+            try { joinNameInput.value = localStorage.getItem("bingo_player_name") || ""; } catch (e) {}
+            roomStartArea.style.display = "none";
+            roomActiveArea.style.display = "none";
+            roomJoinForm.style.display = "block";
+            roomModal.classList.add("show");
+          }
+        } catch (err) {}
+      })();
+
+
+      // ===== Cookie Notice & Legal Modal =====
+      const COOKIE_KEY = "bingo_cookie_notice_v1";
+      const cookieBanner = document.getElementById("cookieBanner");
+      const cookieAcceptBtn = document.getElementById("cookieAcceptBtn");
+      const cookieRejectBtn = document.getElementById("cookieRejectBtn");
+      const cookieMoreBtn = document.getElementById("cookieMoreBtn");
+      const legalBtn = document.getElementById("legalBtn");
+      const legalModal = document.getElementById("legalModal");
+      const closeLegalModalBtn = document.getElementById("closeLegalModalBtn");
+      const reopenCookieBannerBtn = document.getElementById("reopenCookieBannerBtn");
+      const legalTabs = document.getElementById("legalTabs");
+
+      function showLegalTab(tabName) {
+        Array.from(legalTabs.querySelectorAll("button")).forEach(function (b) {
+          b.classList.toggle("active", b.getAttribute("data-legal-tab") === tabName);
+        });
+        ["aviso", "privacidad", "cookies"].forEach(function (name) {
+          const pane = document.getElementById("pane-" + name);
+          if (pane) pane.classList.toggle("active", name === tabName);
+        });
+      }
+
+      function saveCookieChoice(choice) {
+        try { localStorage.setItem(COOKIE_KEY, choice); } catch (e) {}
+        cookieBanner.classList.remove("show");
+      }
+
+      cookieAcceptBtn.addEventListener("click", function () { saveCookieChoice("accepted"); });
+      cookieRejectBtn.addEventListener("click", function () { saveCookieChoice("necessary_only"); });
+      cookieMoreBtn.addEventListener("click", function () {
+        showLegalTab("cookies");
+        legalModal.classList.add("show");
+      });
+      legalBtn.addEventListener("click", function () {
+        showLegalTab("aviso");
+        legalModal.classList.add("show");
+      });
+      closeLegalModalBtn.addEventListener("click", function () { legalModal.classList.remove("show"); });
+      legalModal.addEventListener("click", function (e) { if (e.target === legalModal) legalModal.classList.remove("show"); });
+      reopenCookieBannerBtn.addEventListener("click", function () {
+        legalModal.classList.remove("show");
+        cookieBanner.classList.add("show");
+      });
+      Array.from(legalTabs.querySelectorAll("button")).forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          showLegalTab(btn.getAttribute("data-legal-tab"));
+        });
+      });
+
+      (function initCookieBanner() {
+        try {
+          if (!localStorage.getItem(COOKIE_KEY)) {
+            cookieBanner.classList.add("show");
+          }
+        } catch (e) {
+          cookieBanner.classList.add("show");
+        }
+      })();
 
       // Init
       loadState();
