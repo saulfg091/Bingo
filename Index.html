@@ -227,6 +227,7 @@
     @media (min-width: 641px) {
       .app {
         height: 100vh;
+        height: 100dvh;
         overflow: hidden;
       }
     }
@@ -1183,6 +1184,7 @@
     @media (max-width: 640px) {
       .app {
         height: 100vh;
+        height: 100dvh;
         overflow: hidden;
         padding: 6px;
         gap: 6px;
@@ -1262,6 +1264,122 @@
       .btn-primary { padding: 7px 14px; font-size: 0.8rem; border-width: 2px; box-shadow: 0 3px 0 #d97706; }
       .btn-secondary { padding: 6px 9px; font-size: 0.72rem; border-width: 2px; box-shadow: 0 3px 0 var(--btn-sec-shadow); }
       .speed-select { padding: 5px 7px; font-size: 0.72rem; border-width: 2px; }
+    }
+
+    /* Compact Phone Landscape Mode (e.g. iPhone rotated sideways) */
+    @media (max-height: 540px) {
+      .app {
+        height: 100vh;
+        height: 100dvh;
+        overflow: hidden;
+        padding: 4px 8px;
+        gap: 4px;
+      }
+      .topbar {
+        padding: 3px 10px;
+        gap: 6px;
+        border-width: 2px;
+        border-radius: 12px;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+      }
+      .brand { gap: 6px; flex-shrink: 0; }
+      .brand-icon { width: 24px; height: 24px; font-size: 0.85rem; }
+      .brand h1 { font-size: 0.85rem; white-space: nowrap; }
+      .mode-badge { font-size: 0.6rem; padding: 2px 6px; white-space: nowrap; }
+      .theme-pills { order: 0; width: auto; flex-shrink: 0; padding: 2px; gap: 2px; }
+      .theme-pill { font-size: 0.64rem; padding: 2px 7px; white-space: nowrap; }
+      .top-actions { flex-wrap: nowrap; flex-shrink: 0; gap: 4px; }
+      .stat-pill { font-size: 0.66rem; padding: 2px 8px; white-space: nowrap; }
+      .icon-btn { font-size: 0.66rem; padding: 3px 7px; border-width: 1px; white-space: nowrap; }
+      .icon-btn svg { width: 12px; height: 12px; }
+      .stage {
+        grid-template-columns: minmax(0, 62%) minmax(0, 38%);
+        gap: 6px;
+        min-height: 0;
+      }
+      .left-column {
+        grid-template-rows: auto 1fr;
+        gap: 4px;
+        min-height: 0;
+      }
+      .drawer-panel {
+        flex-direction: row;
+        padding: 4px 10px;
+        gap: 10px;
+        border-width: 2px;
+        border-radius: 14px;
+      }
+      .current-ball { width: 58px; border-width: 3px; }
+      .ball-number { font-size: 1.55rem; }
+      .current-ball.idle .ball-number { font-size: 1.35rem; }
+      .ball-letter { font-size: 0.6rem; }
+      .drawer-info { gap: 2px; }
+      .drawer-header-row { gap: 6px; }
+      .mascot-badge { width: 26px; height: 26px; border-width: 2px; }
+      .drawer-label { font-size: 0.6rem; padding: 2px 7px; border-width: 1px; }
+      .ball-hint { font-size: 0.78rem; margin-top: 0; }
+      .ball-subhint { font-size: 0.65rem; }
+      .auto-progress { height: 5px; }
+      .board-panel {
+        padding: 4px 6px;
+        border-width: 2px;
+        border-radius: 14px;
+        min-height: 0;
+      }
+      .board-grid-90 { gap: 2px; }
+      .cell {
+        font-size: clamp(0.62rem, 2.2vh, 0.9rem);
+        border-width: 1px;
+        border-radius: 5px;
+        min-height: 0;
+      }
+      .board-grid-75 .cell { font-size: 0.56rem; }
+      .row-letter { font-size: 0.75rem; border-radius: 4px; }
+      .history-panel {
+        padding: 6px 8px;
+        gap: 4px;
+        border-width: 2px;
+        border-radius: 14px;
+        min-height: 0;
+      }
+      .history-header { padding-bottom: 4px; }
+      .recent-label { font-size: 0.62rem; padding: 2px 8px; border-width: 1px; }
+      .history-count { font-size: 0.64rem; padding: 2px 8px; border-width: 1px; }
+      .recent-list {
+        grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+        gap: 5px;
+      }
+      .mini-ball { font-size: 0.78rem; border-width: 2px; }
+      .mini-empty { font-size: 0.72rem; padding: 14px 6px; }
+      .controls {
+        padding: 4px 10px;
+        gap: 6px;
+        border-width: 2px;
+        border-radius: 12px;
+        flex-wrap: nowrap;
+        justify-content: space-between;
+      }
+      .controls-group { gap: 5px; flex-wrap: nowrap; }
+      .btn-primary {
+        padding: 5px 14px;
+        font-size: 0.78rem;
+        border-width: 2px;
+        box-shadow: 0 3px 0 #d97706;
+        white-space: nowrap;
+      }
+      .btn-secondary {
+        padding: 5px 10px;
+        font-size: 0.72rem;
+        border-width: 2px;
+        box-shadow: 0 2px 0 var(--btn-sec-shadow);
+        white-space: nowrap;
+      }
+      .speed-select {
+        padding: 4px 6px;
+        font-size: 0.72rem;
+        border-width: 2px;
+      }
     }
   </style>
 </head>
