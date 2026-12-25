@@ -1740,6 +1740,27 @@
     .legal-pane table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 0.8rem; }
     .legal-pane th, .legal-pane td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
     .legal-pane th { background: #e0f2fe; color: #0369a1; }
+
+    .pv-new-card-prompt {
+      background: linear-gradient(135deg, #fbbf24, #f59e0b) !important;
+      color: #451a03 !important;
+      border-color: #ffffff !important;
+      animation: kidPulse 1.1s ease-in-out infinite;
+    }
+    .pv-banner-newround {
+      display: none;
+      width: 100%;
+      text-align: center;
+      background: linear-gradient(135deg, #fef08a, #fde047);
+      color: #713f12;
+      border: 3px solid #eab308;
+      border-radius: 16px;
+      padding: 10px 12px;
+      font-weight: 900;
+      font-size: 0.94rem;
+      margin-top: 8px;
+    }
+    .pv-banner-newround.show { display: block; }
   </style>
 </head>
 <body>
@@ -1765,7 +1786,21 @@
   <div class="app">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-icon" aria-hidden="true">🎱</div>
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="76%" height="76%" fill="none">
+            <rect x="4" y="6" width="24" height="24" rx="5" fill="#ffffff" stroke="#0284c7" stroke-width="2.6"/>
+            <line x1="4" y1="14" x2="28" y2="14" stroke="#0284c7" stroke-width="2"/>
+            <line x1="12" y1="6" x2="12" y2="30" stroke="#0284c7" stroke-width="2"/>
+            <line x1="20" y1="6" x2="20" y2="30" stroke="#0284c7" stroke-width="2"/>
+            <line x1="4" y1="22" x2="28" y2="22" stroke="#0284c7" stroke-width="2"/>
+            <circle cx="8" cy="18" r="2.6" fill="#ef4444"/>
+            <circle cx="16" cy="10" r="2.6" fill="#10b981"/>
+            <circle cx="24" cy="26" r="2.6" fill="#8b5cf6"/>
+            <circle cx="29" cy="29" r="9" fill="#f59e0b" stroke="#ffffff" stroke-width="2.5"/>
+            <circle cx="29" cy="29" r="5.5" fill="#ffffff"/>
+            <text x="29" y="32" text-anchor="middle" font-size="6.8" font-weight="900" fill="#b45309" font-family="system-ui, sans-serif">90</text>
+          </svg>
+        </div>
         <h1>¡Súper Bingo TV!</h1>
         <span class="mode-badge" id="modeBadge">90 BOLAS</span>
         <span style="font-size:clamp(0.75rem,0.9vw,0.92rem); font-weight:800; color:var(--text-muted); white-space:nowrap;">by Saul</span>
@@ -2083,6 +2118,7 @@
     <div class="pv-card">
       <div id="pvCardContainer"></div>
       <div class="pv-feedback" id="pvFeedback">Toca los números que salgan en la TV para tacharlos</div>
+      <div class="pv-banner-newround" id="pvNewRoundBanner">🔄 ¡Nueva partida lista! Pulsa «Nuevo cartón» para jugar esta ronda.</div>
       <div class="pv-actions">
         <button class="pv-claim-btn pv-claim-line" id="pvClaimLineBtn" type="button">🎉 ¡Cantar LÍNEA!</button>
         <button class="pv-claim-btn pv-claim-bingo" id="pvClaimBingoBtn" type="button">🏆 ¡Cantar BINGO!</button>
@@ -2780,8 +2816,16 @@
         isDrawingAnim = false;
         if (newMode === 75 || newMode === 90) state.mode = newMode;
         state.drawn = [];
+        hostRoundId = Date.now();
+        hostRoundEnded = false;
         saveState();
         renderUI(false);
+        if (hostRoomCode) {
+          fbPut("salas/" + hostRoomCode + "/notice", {
+            text: "🔄 ¡Nueva partida! Genera un cartón nuevo para empezar.",
+            ts: Date.now()
+          }).catch(function () {});
+        }
         showToast("¡Partida nueva lista! (" + state.mode + " bolas)");
       }
 
@@ -2888,6 +2932,14 @@
         stopAuto();
         resizeConfetti();
         const isBingo = type === "bingo";
+        if (isBingo && hostRoomCode) {
+          hostRoundEnded = true;
+          broadcastStateToPlayers();
+          fbPut("salas/" + hostRoomCode + "/notice", {
+            text: "🏆 ¡BINGO! Partida terminada. Ya podéis generar un cartón nuevo.",
+            ts: Date.now()
+          }).catch(function () {});
+        }
         celebrationImg.src = isBingo ? TROPHY_SRC : MASCOT_SRC;
         celebrationTitle.textContent = isBingo ? "¡BINGO!" : "¡LÍNEA!";
         celebrationSubtitle.textContent = isBingo
@@ -3483,10 +3535,14 @@
       const pvRetryBtn = document.getElementById("pvRetryBtn");
       const pvLeaveBtn = document.getElementById("pvLeaveBtn");
 
+      const pvNewRoundBanner = document.getElementById("pvNewRoundBanner");
+
       let hostRoomCode = "";
       let hostPollTimer = null;
       let hostPlayersMap = {};
       let processedClaims = new Set();
+      let hostRoundId = 1;
+      let hostRoundEnded = false;
 
       let playerId = "";
       let playerRoomCode = "";
@@ -3497,6 +3553,8 @@
       let playerCard = null;
       let playerMarked = new Set();
       let playerLastNoticeTs = 0;
+      let playerCurrentRoundId = null;
+      let playerCanChangeCard = true;
 
       function fbUrl(path) {
         return FIREBASE_DB_URL.replace(/\/+$/, "") + "/" + path.replace(/^\/+/, "") + ".json";
@@ -3572,6 +3630,8 @@
         fbPut("salas/" + hostRoomCode + "/state", {
           mode: state.mode,
           drawn: state.drawn,
+          roundId: hostRoundId,
+          roundEnded: hostRoundEnded,
           updatedAt: Date.now()
         }).catch(function () {});
       }
@@ -3672,6 +3732,7 @@
             const data = claims[cid];
             if (!data || data.status !== "pending") return;
             processedClaims.add(cid);
+            stopAuto();
             const claimType = data.claim === "bingo" ? "bingo" : "line";
             const name = String(data.name || "Jugador");
             const res = verifyClaimOnHost(claimType, data.card, state.drawn);
@@ -3680,14 +3741,20 @@
               missing: res.missing
             }).catch(function () {});
             if (res.ok) {
+              if (claimType === "bingo") {
+                hostRoundEnded = true;
+                broadcastStateToPlayers();
+              }
               triggerVerifiedCelebration(claimType, name);
               fbPut("salas/" + hostRoomCode + "/notice", {
-                text: (claimType === "bingo" ? "🏆 ¡BINGO verificado de " : "🎉 ¡LÍNEA verificada de ") + name + "!",
+                text: (claimType === "bingo"
+                  ? ("🏆 ¡BINGO de " + name + "! Ya podéis generar un cartón nuevo.")
+                  : ("🎉 ¡LÍNEA de " + name + "! Partida en pausa.")),
                 ts: Date.now()
               }).catch(function () {});
             } else {
               const missTxt = res.missing.length ? res.missing.join(", ") : "números";
-              showToast("❌ " + name + " cantó " + (claimType === "bingo" ? "Bingo" : "Línea") + ", pero faltan: " + missTxt);
+              showToast("⏸️ Partida en pausa: " + name + " cantó " + (claimType === "bingo" ? "Bingo" : "Línea") + ", pero faltan: " + missTxt);
             }
           });
         }).catch(function () {});
@@ -3708,8 +3775,10 @@
         renderRoomQR(getRoomUrl(code));
         updateHostPlayersUI();
 
+        hostRoundId = Date.now();
+        hostRoundEnded = false;
         fbPut("salas/" + code, {
-          state: { mode: state.mode, drawn: state.drawn, updatedAt: Date.now() },
+          state: { mode: state.mode, drawn: state.drawn, roundId: hostRoundId, roundEnded: false, updatedAt: Date.now() },
           createdAt: Date.now()
         }).then(function () {
           roomStatusText.textContent = "🟢 Sala " + code + " activa (funciona en Wi-Fi y 4G/5G)";
@@ -3772,12 +3841,27 @@
         pvCardContainer.appendChild(grid);
       }
 
-      function regeneratePlayerCard() {
+      function updateCardLockUI(canChange, showPrompt) {
+        playerCanChangeCard = canChange;
+        pvNewCardBtn.disabled = !canChange;
+        pvNewCardBtn.style.opacity = canChange ? "1" : "0.45";
+        pvNewCardBtn.title = canChange ? "Generar un cartón nuevo" : "No puedes cambiar de cartón con la partida empezada";
+        pvNewCardBtn.classList.toggle("pv-new-card-prompt", !!showPrompt && canChange);
+        pvNewRoundBanner.classList.toggle("show", !!showPrompt && canChange);
+      }
+
+      function regeneratePlayerCard(force) {
+        if (!force && !playerCanChangeCard) {
+          showToast("No puedes cambiar de cartón durante la partida");
+          return;
+        }
         playerMarked.clear();
         playerCard = playerMode === 90 ? generateCard90() : generateCard75();
         renderPlayerCard();
         pvFeedback.className = "pv-feedback";
         pvFeedback.textContent = "Cartón nuevo listo. ¡Suerte!";
+        pvNewRoundBanner.classList.remove("show");
+        pvNewCardBtn.classList.remove("pv-new-card-prompt");
         if (playerRoomCode && playerId) {
           fbPut("salas/" + playerRoomCode + "/players/" + playerId + "/card", playerCard).catch(function () {});
         }
@@ -3809,11 +3893,32 @@
         if (!playerRoomCode) return;
         fbGet("salas/" + playerRoomCode + "/state").then(function (st) {
           if (!st) return;
-          if ((st.mode === 75 || st.mode === 90) && st.mode !== playerMode) {
+          const drawn = Array.isArray(st.drawn) ? st.drawn : [];
+          const newRound = st.roundId && playerCurrentRoundId !== null && st.roundId !== playerCurrentRoundId;
+          const modeChanged = (st.mode === 75 || st.mode === 90) && st.mode !== playerMode;
+          if (modeChanged) {
             playerMode = st.mode;
-            regeneratePlayerCard();
+            regeneratePlayerCard(true);
           }
-          updatePlayerLiveStrip(Array.isArray(st.drawn) ? st.drawn : []);
+          if (st.roundId) playerCurrentRoundId = st.roundId;
+
+          const canChange = (drawn.length === 0) || !!st.roundEnded;
+          const shouldPrompt = newRound || !!st.roundEnded;
+          updateCardLockUI(canChange, shouldPrompt && !(pvNewRoundBanner.classList.contains("show") === false && !shouldPrompt));
+          if (newRound) {
+            pvNewRoundBanner.textContent = "🔄 ¡Nueva partida! Pulsa «Nuevo cartón» para empezar con otro cartón.";
+            pvNewRoundBanner.classList.add("show");
+            pvNewCardBtn.classList.add("pv-new-card-prompt");
+            showToast("🔄 ¡Nueva partida! Genera un cartón nuevo");
+          } else if (st.roundEnded) {
+            pvNewRoundBanner.textContent = "🏆 ¡Partida terminada! Pulsa «Nuevo cartón» para la siguiente ronda.";
+            pvNewRoundBanner.classList.add("show");
+            pvNewCardBtn.classList.add("pv-new-card-prompt");
+          } else if (drawn.length > 0) {
+            pvNewRoundBanner.classList.remove("show");
+            pvNewCardBtn.classList.remove("pv-new-card-prompt");
+          }
+          updatePlayerLiveStrip(drawn);
         }).catch(function () {});
 
         fbGet("salas/" + playerRoomCode + "/notice").then(function (n) {
@@ -3865,7 +3970,10 @@
             playerCard = playerMode === 90 ? generateCard90() : generateCard75();
             renderPlayerCard();
           }
-          updatePlayerLiveStrip(Array.isArray(st.drawn) ? st.drawn : []);
+          const initialDrawn = Array.isArray(st.drawn) ? st.drawn : [];
+          playerCurrentRoundId = st.roundId || null;
+          updateCardLockUI(initialDrawn.length === 0 || !!st.roundEnded, !!st.roundEnded);
+          updatePlayerLiveStrip(initialDrawn);
 
           return fbPut("salas/" + code + "/players/" + playerId, {
             name: playerName,
@@ -3924,6 +4032,7 @@
                 pvFeedback.textContent = claimType === "bingo"
                   ? "🏆 ¡¡¡BINGO VERIFICADO EN LA TV!!! ¡Enhorabuena!"
                   : "🎉 ¡LÍNEA VERIFICADA EN LA TV! ¡Muy bien!";
+                if (claimType === "bingo") updateCardLockUI(true, true);
                 launchBalloons(claimType === "bingo" ? 12 : 6);
               } else {
                 const miss = Array.isArray(val.missing) && val.missing.length ? val.missing.join(", ") : "algunos números";
@@ -3989,7 +4098,7 @@
 
       pvClaimLineBtn.addEventListener("click", function () { sendPlayerClaim("line"); });
       pvClaimBingoBtn.addEventListener("click", function () { sendPlayerClaim("bingo"); });
-      pvNewCardBtn.addEventListener("click", regeneratePlayerCard);
+      pvNewCardBtn.addEventListener("click", function () { regeneratePlayerCard(false); });
       pvRetryBtn.addEventListener("click", function () { joinRoomAsPlayer(playerRoomCode, playerName); });
       pvLeaveBtn.addEventListener("click", leavePlayerView);
 
