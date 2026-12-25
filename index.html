@@ -1769,6 +1769,7 @@
         <div class="brand-icon" aria-hidden="true">🎱</div>
         <h1>¡Súper Bingo TV!</h1>
         <span class="mode-badge" id="modeBadge">90 BOLAS</span>
+        <span style="font-size:clamp(0.75rem,0.9vw,0.92rem); font-weight:800; color:var(--text-muted); white-space:nowrap;">by Saul</span>
       </div>
 
       <div class="theme-pills" id="themePills" title="Cambiar diseño">
@@ -2089,6 +2090,7 @@
       </div>
       <div class="pv-sub-actions">
         <button class="btn-secondary" id="pvNewCardBtn" type="button" style="padding:7px 14px; font-size:0.84rem;">🎲 Nuevo cartón</button>
+        <button class="btn-secondary" id="pvRetryBtn" type="button" style="padding:7px 14px; font-size:0.84rem; display:none;">🔄 Reintentar conexión</button>
         <button class="btn-secondary" id="pvLeaveBtn" type="button" style="padding:7px 14px; font-size:0.84rem;">Salir de la sala</button>
       </div>
     </div>
@@ -2202,7 +2204,7 @@
         soundOn: true,
         voiceOn: true,
         voiceURI: "",
-        useCustomAudio: false,
+        useCustomAudio: true,
         autoRunning: false,
         autoMs: 5000
       };
@@ -3446,6 +3448,17 @@
 
       // ===== Multiplayer Sync (TV Host + Mobile Phone Cards via PeerJS) =====
       const PEER_PREFIX = "superbingotv-sala-";
+      const PEER_CONFIG = {
+        debug: 0,
+        config: {
+          iceServers: [
+            { urls: "stun:stun.l.google.com:19302" },
+            { urls: "stun:stun1.l.google.com:19302" },
+            { urls: "stun:stun2.l.google.com:19302" },
+            { urls: "stun:global.stun.twilio.com:3478" }
+          ]
+        }
+      };
       const roomBtn = document.getElementById("roomBtn");
       const roomBtnLabel = document.getElementById("roomBtnLabel");
       const roomModal = document.getElementById("roomModal");
@@ -3478,6 +3491,7 @@
       const pvClaimLineBtn = document.getElementById("pvClaimLineBtn");
       const pvClaimBingoBtn = document.getElementById("pvClaimBingoBtn");
       const pvNewCardBtn = document.getElementById("pvNewCardBtn");
+      const pvRetryBtn = document.getElementById("pvRetryBtn");
       const pvLeaveBtn = document.getElementById("pvLeaveBtn");
 
       let hostPeer = null;
@@ -3627,21 +3641,31 @@
         updateHostPlayersUI();
 
         try {
-          hostPeer = new window.Peer(PEER_PREFIX + code);
+          hostPeer = new window.Peer(PEER_PREFIX + code, PEER_CONFIG);
         } catch (err) {
-          roomStatusText.textContent = "No se pudo iniciar la sala";
+          roomStatusText.textContent = "No se pudo iniciar la sala en este navegador";
           return;
         }
 
         hostPeer.on("open", function () {
-          roomStatusText.textContent = "🟢 Sala lista: escanea el QR con los móviles";
+          roomStatusText.textContent = "🟢 Sala " + code + " lista: escanea el QR con los móviles";
+        });
+
+        hostPeer.on("disconnected", function () {
+          roomStatusText.textContent = "🟡 Reconectando la sala…";
+          try { hostPeer.reconnect(); } catch (e) {}
         });
 
         hostPeer.on("error", function (err) {
-          if (err && err.type === "unavailable-id") {
+          const t = (err && err.type) ? err.type : "desconocido";
+          if (t === "unavailable-id") {
             startHostRoom();
+          } else if (t === "network" || t === "server-error") {
+            roomStatusText.textContent = "⚠️ El servidor de salas no responde (" + t + "). Prueba de nuevo.";
+          } else if (t === "webrtc") {
+            roomStatusText.textContent = "⚠️ Tu navegador o red bloquea WebRTC (usa Chrome/Safari actualizado).";
           } else {
-            roomStatusText.textContent = "Error de conexión en la sala";
+            roomStatusText.textContent = "⚠️ Error de conexión en la sala (" + t + ")";
           }
         });
 
@@ -3818,59 +3842,125 @@
         playerMarked.clear();
         renderPlayerCard();
 
-        if (playerPeer) { try { playerPeer.destroy(); } catch (e) {} }
-        playerPeer = new window.Peer();
+        pvRetryBtn.style.display = "none";
+        let attempts = 0;
+        const maxAttempts = 3;
+        let connTimeout = null;
 
-        playerPeer.on("open", function () {
-          playerConn = playerPeer.connect(PEER_PREFIX + code, { reliable: true });
-          playerConn.on("open", function () {
-            pvConnBadge.className = "pv-conn online";
-            pvConnBadge.textContent = "🟢 Conectado a la TV";
-            pvFeedback.textContent = "¡Conectado! Toca los números que salgan en la tele";
-            playerConn.send({ type: "join", name: playerName, card: playerCard });
+        function clearConnTimeout() {
+          if (connTimeout) { clearTimeout(connTimeout); connTimeout = null; }
+        }
+
+        function attemptConnect() {
+          clearConnTimeout();
+          attempts++;
+          if (playerPeer) { try { playerPeer.destroy(); } catch (e) {} }
+          pvConnBadge.className = "pv-conn";
+          pvConnBadge.textContent = attempts > 1 ? ("🟡 Reintentando (" + attempts + "/" + maxAttempts + ")…") : "🟡 Conectando…";
+          pvFeedback.className = "pv-feedback";
+          pvFeedback.textContent = "Buscando la sala " + code + " en la tele…";
+
+          try {
+            playerPeer = new window.Peer(PEER_CONFIG);
+          } catch (err) {
+            pvConnBadge.className = "pv-conn err";
+            pvConnBadge.textContent = "🔴 Sin soporte WebRTC";
+            pvRetryBtn.style.display = "inline-flex";
+            return;
+          }
+
+          connTimeout = setTimeout(function () {
+            if (playerConn && playerConn.open) return;
+            if (attempts < maxAttempts) {
+              attemptConnect();
+            } else {
+              pvConnBadge.className = "pv-conn err";
+              pvConnBadge.textContent = "🔴 Tiempo agotado";
+              pvFeedback.className = "pv-feedback bad";
+              pvFeedback.textContent = "No respondió la sala " + code + ". Asegúrate de estar en la misma red Wi-Fi y con la sala abierta en la TV.";
+              pvRetryBtn.style.display = "inline-flex";
+            }
+          }, 8000);
+
+          playerPeer.on("open", function () {
+            playerConn = playerPeer.connect(PEER_PREFIX + code, { reliable: true });
+            playerConn.on("open", function () {
+              clearConnTimeout();
+              pvRetryBtn.style.display = "none";
+              pvConnBadge.className = "pv-conn online";
+              pvConnBadge.textContent = "🟢 Conectado a la TV";
+              pvFeedback.className = "pv-feedback";
+              pvFeedback.textContent = "¡Conectado! Toca los números que salgan en la tele";
+              playerConn.send({ type: "join", name: playerName, card: playerCard });
+            });
+            playerConn.on("data", function (data) {
+              if (!data || typeof data !== "object") return;
+              if (data.type === "state") {
+                if ((data.mode === 75 || data.mode === 90) && data.mode !== playerMode) {
+                  playerMode = data.mode;
+                  regeneratePlayerCard();
+                }
+                if (Array.isArray(data.drawn)) {
+                  updatePlayerLiveStrip(data.drawn);
+                }
+              } else if (data.type === "claimResult") {
+                if (data.ok) {
+                  pvFeedback.className = "pv-feedback ok";
+                  pvFeedback.textContent = data.claim === "bingo"
+                    ? "🏆 ¡¡¡BINGO VERIFICADO EN LA TV!!! ¡Enhorabuena!"
+                    : "🎉 ¡LÍNEA VERIFICADA EN LA TV! ¡Muy bien!";
+                  launchBalloons(data.claim === "bingo" ? 12 : 6);
+                } else {
+                  const miss = Array.isArray(data.missing) && data.missing.length ? data.missing.join(", ") : "algunos números";
+                  pvFeedback.className = "pv-feedback bad";
+                  pvFeedback.textContent = "❌ Aún no es " + (data.claim === "bingo" ? "Bingo" : "Línea") + ". Faltan: " + miss;
+                }
+              } else if (data.type === "notice" && data.text) {
+                showToast(data.text);
+              }
+            });
+            playerConn.on("close", function () {
+              clearConnTimeout();
+              pvConnBadge.className = "pv-conn err";
+              pvConnBadge.textContent = "🔴 Desconectado";
+              pvRetryBtn.style.display = "inline-flex";
+            });
+            playerConn.on("error", function (err) {
+              clearConnTimeout();
+              const t = (err && err.type) ? err.type : "red";
+              pvConnBadge.className = "pv-conn err";
+              pvConnBadge.textContent = "🔴 Error (" + t + ")";
+              pvRetryBtn.style.display = "inline-flex";
+            });
           });
-          playerConn.on("data", function (data) {
-            if (!data || typeof data !== "object") return;
-            if (data.type === "state") {
-              if ((data.mode === 75 || data.mode === 90) && data.mode !== playerMode) {
-                playerMode = data.mode;
-                regeneratePlayerCard();
-              }
-              if (Array.isArray(data.drawn)) {
-                updatePlayerLiveStrip(data.drawn);
-              }
-            } else if (data.type === "claimResult") {
-              if (data.ok) {
-                pvFeedback.className = "pv-feedback ok";
-                pvFeedback.textContent = data.claim === "bingo"
-                  ? "🏆 ¡¡¡BINGO VERIFICADO EN LA TV!!! ¡Enhorabuena!"
-                  : "🎉 ¡LÍNEA VERIFICADA EN LA TV! ¡Muy bien!";
-                launchBalloons(data.claim === "bingo" ? 12 : 6);
-              } else {
-                const miss = Array.isArray(data.missing) && data.missing.length ? data.missing.join(", ") : "algunos números";
-                pvFeedback.className = "pv-feedback bad";
-                pvFeedback.textContent = "❌ Aún no es " + (data.claim === "bingo" ? "Bingo" : "Línea") + ". Faltan: " + miss;
-              }
-            } else if (data.type === "notice" && data.text) {
-              showToast(data.text);
+
+          playerPeer.on("error", function (err) {
+            clearConnTimeout();
+            const t = (err && err.type) ? err.type : "desconocido";
+            if (t === "peer-unavailable" && attempts < maxAttempts) {
+              setTimeout(attemptConnect, 900);
+              return;
+            }
+            pvConnBadge.className = "pv-conn err";
+            pvRetryBtn.style.display = "inline-flex";
+            pvFeedback.className = "pv-feedback bad";
+            if (t === "peer-unavailable") {
+              pvConnBadge.textContent = "🔴 Sala no encontrada";
+              pvFeedback.textContent = "No se encontró la sala " + code + ". Revisa que esté abierta en la TV con ese código.";
+            } else if (t === "network" || t === "server-error") {
+              pvConnBadge.textContent = "🔴 Servidor ocupado";
+              pvFeedback.textContent = "El servidor de salas no responde (" + t + "). Pulsa Reintentar en unos segundos.";
+            } else if (t === "webrtc") {
+              pvConnBadge.textContent = "🔴 Red bloqueada";
+              pvFeedback.textContent = "La red o el navegador bloquea la conexión directa WebRTC. Prueba con ambos en el mismo Wi-Fi.";
+            } else {
+              pvConnBadge.textContent = "🔴 Error (" + t + ")";
+              pvFeedback.textContent = "No se pudo conectar con la TV (" + t + "). Pulsa Reintentar.";
             }
           });
-          playerConn.on("close", function () {
-            pvConnBadge.className = "pv-conn err";
-            pvConnBadge.textContent = "🔴 Desconectado";
-          });
-          playerConn.on("error", function () {
-            pvConnBadge.className = "pv-conn err";
-            pvConnBadge.textContent = "🔴 Sin conexión con la TV";
-          });
-        });
+        }
 
-        playerPeer.on("error", function () {
-          pvConnBadge.className = "pv-conn err";
-          pvConnBadge.textContent = "🔴 No se encontró la sala";
-          pvFeedback.className = "pv-feedback bad";
-          pvFeedback.textContent = "Comprueba que la sala " + code + " esté abierta en la TV";
-        });
+        attemptConnect();
       }
 
       function sendPlayerClaim(claimType) {
@@ -3936,6 +4026,7 @@
       pvClaimLineBtn.addEventListener("click", function () { sendPlayerClaim("line"); });
       pvClaimBingoBtn.addEventListener("click", function () { sendPlayerClaim("bingo"); });
       pvNewCardBtn.addEventListener("click", regeneratePlayerCard);
+      pvRetryBtn.addEventListener("click", function () { joinRoomAsPlayer(playerRoomCode, playerName); });
       pvLeaveBtn.addEventListener("click", leavePlayerView);
 
       // Auto-open join prompt when scanned from QR (?sala=1234)
