@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>¡Súper Bingo TV!</title>
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
   <style>
     /* Theme Tokens */
@@ -2131,7 +2130,7 @@
         <h4>Responsable y tratamiento de datos</h4>
         <p>Esta aplicación <strong>no dispone de base de datos ni servidor propio</strong>. No recopilamos, almacenamos ni vendemos datos personales, correos electrónicos ni direcciones IP en servidores del propietario.</p>
         <h4>Sala multijugador (conexión P2P)</h4>
-        <p>Si usas la función opcional <em>Sala</em> para conectar móviles a la TV, el nombre que escribes y tu cartón se envían directamente entre navegadores mediante WebRTC usando el servidor de señalización público de PeerJS (<code>0.peerjs.com</code>) únicamente durante la partida activa.</p>
+        <p>Si usas la función opcional <em>Sala</em> para conectar móviles a la TV, el apodo que escribes, las bolas sacadas y tu cartón se sincronizan temporalmente mediante Firebase Realtime Database mientras dura la partida.</p>
         <h4>Derechos de los usuarios</h4>
         <p>Puedes borrar cualquier dato local guardado en tu dispositivo en cualquier momento desde los ajustes de tu navegador (<em>Borrar datos del sitio</em>). También tienes derecho a reclamar ante la Agencia Española de Protección de Datos (AEPD) si consideras vulnerados tus derechos.</p>
       </div>
@@ -3446,19 +3445,9 @@
       });
 
 
-      // ===== Multiplayer Sync (TV Host + Mobile Phone Cards via PeerJS) =====
-      const PEER_PREFIX = "superbingotv-sala-";
-      const PEER_CONFIG = {
-        debug: 0,
-        config: {
-          iceServers: [
-            { urls: "stun:stun.l.google.com:19302" },
-            { urls: "stun:stun1.l.google.com:19302" },
-            { urls: "stun:stun2.l.google.com:19302" },
-            { urls: "stun:global.stun.twilio.com:3478" }
-          ]
-        }
-      };
+      // ===== Multiplayer Sync (TV Host + Mobile Phone Cards via Firebase REST API) =====
+      const FIREBASE_DB_URL = "https://gen-lang-client-0151093925-default-rtdb.europe-west1.firebasedatabase.app";
+
       const roomBtn = document.getElementById("roomBtn");
       const roomBtnLabel = document.getElementById("roomBtnLabel");
       const roomModal = document.getElementById("roomModal");
@@ -3494,20 +3483,71 @@
       const pvRetryBtn = document.getElementById("pvRetryBtn");
       const pvLeaveBtn = document.getElementById("pvLeaveBtn");
 
-      let hostPeer = null;
       let hostRoomCode = "";
-      const hostConnections = new Map(); // peerId -> { conn, name, card }
+      let hostPollTimer = null;
+      let hostPlayersMap = {};
+      let processedClaims = new Set();
 
-      let playerPeer = null;
-      let playerConn = null;
+      let playerId = "";
       let playerRoomCode = "";
+      let playerPollTimer = null;
+      let playerClaimTimer = null;
       let playerName = "";
       let playerMode = 90;
       let playerCard = null;
       let playerMarked = new Set();
+      let playerLastNoticeTs = 0;
+
+      function fbUrl(path) {
+        return FIREBASE_DB_URL.replace(/\/+$/, "") + "/" + path.replace(/^\/+/, "") + ".json";
+      }
+
+      function fbGet(path) {
+        return fetch(fbUrl(path), { cache: "no-store" }).then(function (r) {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        });
+      }
+
+      function fbPut(path, body) {
+        return fetch(fbUrl(path), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        }).then(function (r) {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        });
+      }
+
+      function fbPatch(path, body) {
+        return fetch(fbUrl(path), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        }).then(function (r) {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        });
+      }
+
+      function fbPost(path, body) {
+        return fetch(fbUrl(path), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        }).then(function (r) {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        });
+      }
+
+      function fbDelete(path) {
+        return fetch(fbUrl(path), { method: "DELETE" }).catch(function () {});
+      }
 
       function updateHostPlayersUI() {
-        const list = Array.from(hostConnections.values());
+        const list = Object.values(hostPlayersMap || {});
         connectedCountEl.textContent = String(list.length);
         roomBtnLabel.textContent = hostRoomCode ? ("Sala " + hostRoomCode + " (" + list.length + ")") : "Sala";
         roomBtn.classList.toggle("room-btn-live", !!hostRoomCode);
@@ -3528,23 +3568,16 @@
       }
 
       function broadcastStateToPlayers() {
-        if (!hostConnections.size) return;
-        const msg = {
-          type: "state",
+        if (!hostRoomCode) return;
+        fbPut("salas/" + hostRoomCode + "/state", {
           mode: state.mode,
-          drawn: state.drawn
-        };
-        hostConnections.forEach(function (entry) {
-          if (entry.conn && entry.conn.open) {
-            try { entry.conn.send(msg); } catch (err) {}
-          }
-        });
+          drawn: state.drawn,
+          updatedAt: Date.now()
+        }).catch(function () {});
       }
 
       function verifyClaimOnHost(claimType, card, drawnArr) {
-        if (!Array.isArray(card) || !card.length) {
-          return { ok: false, missing: [] };
-        }
+        if (!Array.isArray(card) || !card.length) return { ok: false, missing: [] };
         const drawnSet = new Set(drawnArr);
         if (claimType === "line") {
           let bestMissing = null;
@@ -3558,26 +3591,21 @@
                 if (!drawnSet.has(v)) rowMissing.push(v);
               }
             }
-            if (hasNum && rowMissing.length === 0) {
-              return { ok: true, missing: [] };
-            }
+            if (hasNum && rowMissing.length === 0) return { ok: true, missing: [] };
             if (hasNum && (bestMissing === null || rowMissing.length < bestMissing.length)) {
               bestMissing = rowMissing;
             }
           }
           return { ok: false, missing: bestMissing || [] };
-        } else {
-          const missing = [];
-          for (let r = 0; r < card.length; r++) {
-            for (let c = 0; c < card[r].length; c++) {
-              const v = card[r][c];
-              if (v !== null && v !== "FREE" && !drawnSet.has(v)) {
-                missing.push(v);
-              }
-            }
-          }
-          return { ok: missing.length === 0, missing: missing.slice(0, 8) };
         }
+        const missing = [];
+        for (let r = 0; r < card.length; r++) {
+          for (let c = 0; c < card[r].length; c++) {
+            const v = card[r][c];
+            if (v !== null && v !== "FREE" && !drawnSet.has(v)) missing.push(v);
+          }
+        }
+        return { ok: missing.length === 0, missing: missing.slice(0, 8) };
       }
 
       function triggerVerifiedCelebration(claimType, winnerName) {
@@ -3624,130 +3652,91 @@
         }
       }
 
+      function pollHostRoom() {
+        if (!hostRoomCode) return;
+        fbGet("salas/" + hostRoomCode + "/players").then(function (players) {
+          const prevKeys = Object.keys(hostPlayersMap);
+          hostPlayersMap = players || {};
+          updateHostPlayersUI();
+          Object.keys(hostPlayersMap).forEach(function (pid) {
+            if (prevKeys.indexOf(pid) === -1 && hostPlayersMap[pid] && hostPlayersMap[pid].name) {
+              showToast("📱 " + hostPlayersMap[pid].name + " se ha unido a la partida");
+            }
+          });
+        }).catch(function () {});
+
+        fbGet("salas/" + hostRoomCode + "/claims").then(function (claims) {
+          if (!claims) return;
+          Object.keys(claims).forEach(function (cid) {
+            if (processedClaims.has(cid)) return;
+            const data = claims[cid];
+            if (!data || data.status !== "pending") return;
+            processedClaims.add(cid);
+            const claimType = data.claim === "bingo" ? "bingo" : "line";
+            const name = String(data.name || "Jugador");
+            const res = verifyClaimOnHost(claimType, data.card, state.drawn);
+            fbPatch("salas/" + hostRoomCode + "/claims/" + cid, {
+              status: res.ok ? "ok" : "bad",
+              missing: res.missing
+            }).catch(function () {});
+            if (res.ok) {
+              triggerVerifiedCelebration(claimType, name);
+              fbPut("salas/" + hostRoomCode + "/notice", {
+                text: (claimType === "bingo" ? "🏆 ¡BINGO verificado de " : "🎉 ¡LÍNEA verificada de ") + name + "!",
+                ts: Date.now()
+              }).catch(function () {});
+            } else {
+              const missTxt = res.missing.length ? res.missing.join(", ") : "números";
+              showToast("❌ " + name + " cantó " + (claimType === "bingo" ? "Bingo" : "Línea") + ", pero faltan: " + missTxt);
+            }
+          });
+        }).catch(function () {});
+      }
+
       function startHostRoom() {
-        if (typeof window.Peer !== "function") {
-          showToast("No se pudo cargar el sistema de salas (revisa internet)");
-          return;
-        }
         closeHostRoom();
         const code = String(Math.floor(1000 + Math.random() * 9000));
         hostRoomCode = code;
+        hostPlayersMap = {};
+        processedClaims.clear();
+
         roomStartArea.style.display = "none";
         roomJoinForm.style.display = "none";
         roomActiveArea.style.display = "block";
         roomCodeDisplay.textContent = code;
-        roomStatusText.textContent = "Creando sala…";
+        roomStatusText.textContent = "Creando sala en Firebase…";
         renderRoomQR(getRoomUrl(code));
         updateHostPlayersUI();
 
-        try {
-          hostPeer = new window.Peer(PEER_PREFIX + code, PEER_CONFIG);
-        } catch (err) {
-          roomStatusText.textContent = "No se pudo iniciar la sala en este navegador";
-          return;
-        }
-
-        hostPeer.on("open", function () {
-          roomStatusText.textContent = "🟢 Sala " + code + " lista: escanea el QR con los móviles";
-        });
-
-        hostPeer.on("disconnected", function () {
-          roomStatusText.textContent = "🟡 Reconectando la sala…";
-          try { hostPeer.reconnect(); } catch (e) {}
-        });
-
-        hostPeer.on("error", function (err) {
-          const t = (err && err.type) ? err.type : "desconocido";
-          if (t === "unavailable-id") {
-            startHostRoom();
-          } else if (t === "network" || t === "server-error") {
-            roomStatusText.textContent = "⚠️ El servidor de salas no responde (" + t + "). Prueba de nuevo.";
-          } else if (t === "webrtc") {
-            roomStatusText.textContent = "⚠️ Tu navegador o red bloquea WebRTC (usa Chrome/Safari actualizado).";
-          } else {
-            roomStatusText.textContent = "⚠️ Error de conexión en la sala (" + t + ")";
-          }
-        });
-
-        hostPeer.on("connection", function (conn) {
-          conn.on("open", function () {
-            hostConnections.set(conn.peer, { conn: conn, name: "Jugador", card: null });
-            updateHostPlayersUI();
-            conn.send({ type: "state", mode: state.mode, drawn: state.drawn });
-          });
-
-          conn.on("data", function (data) {
-            if (!data || typeof data !== "object") return;
-            const entry = hostConnections.get(conn.peer) || { conn: conn, name: "Jugador", card: null };
-            if (data.type === "join") {
-              entry.name = String(data.name || "Jugador").slice(0, 18);
-              if (data.card) entry.card = data.card;
-              hostConnections.set(conn.peer, entry);
-              updateHostPlayersUI();
-              showToast("📱 " + entry.name + " se ha unido a la partida");
-            } else if (data.type === "cardUpdate") {
-              entry.card = data.card;
-              hostConnections.set(conn.peer, entry);
-            } else if (data.type === "claim") {
-              const claimType = data.claim === "bingo" ? "bingo" : "line";
-              const cardToCheck = data.card || entry.card;
-              const name = entry.name || String(data.name || "Jugador");
-              const res = verifyClaimOnHost(claimType, cardToCheck, state.drawn);
-              conn.send({
-                type: "claimResult",
-                claim: claimType,
-                ok: res.ok,
-                missing: res.missing
-              });
-              if (res.ok) {
-                triggerVerifiedCelebration(claimType, name);
-                hostConnections.forEach(function (other) {
-                  if (other.conn && other.conn.open && other.conn.peer !== conn.peer) {
-                    try {
-                      other.conn.send({
-                        type: "notice",
-                        text: (claimType === "bingo" ? "🏆 ¡BINGO verificado de " : "🎉 ¡LÍNEA verificada de ") + name + "!"
-                      });
-                    } catch (e) {}
-                  }
-                });
-              } else {
-                const missTxt = res.missing.length ? res.missing.join(", ") : "números";
-                showToast("❌ " + name + " cantó " + (claimType === "bingo" ? "Bingo" : "Línea") + ", pero faltan: " + missTxt);
-              }
-            }
-          });
-
-          conn.on("close", function () {
-            hostConnections.delete(conn.peer);
-            updateHostPlayersUI();
-          });
+        fbPut("salas/" + code, {
+          state: { mode: state.mode, drawn: state.drawn, updatedAt: Date.now() },
+          createdAt: Date.now()
+        }).then(function () {
+          roomStatusText.textContent = "🟢 Sala " + code + " activa (funciona en Wi-Fi y 4G/5G)";
+          hostPollTimer = setInterval(pollHostRoom, 1500);
+        }).catch(function (err) {
+          roomStatusText.textContent = "⚠️ Error al crear sala (" + (err && err.message ? err.message : "red") + "). Revisa las reglas de Firebase.";
         });
       }
 
       function closeHostRoom() {
-        hostConnections.forEach(function (entry) {
-          try { entry.conn.close(); } catch (e) {}
-        });
-        hostConnections.clear();
-        if (hostPeer) {
-          try { hostPeer.destroy(); } catch (e) {}
-          hostPeer = null;
-        }
+        if (hostPollTimer) { clearInterval(hostPollTimer); hostPollTimer = null; }
         hostRoomCode = "";
+        hostPlayersMap = {};
+        processedClaims.clear();
         roomActiveArea.style.display = "none";
         roomStartArea.style.display = "flex";
         updateHostPlayersUI();
       }
 
-      // Hook broadcast into renderUI seamlessly
+      // Hook Firebase sync into renderUI seamlessly
       const _origRenderUI = renderUI;
       renderUI = function (animatePop) {
         _origRenderUI(animatePop);
         if (hostRoomCode) broadcastStateToPlayers();
       };
 
-      // ===== Mobile Player Functions =====
+      // ===== Mobile Player Functions (Firebase REST API) =====
       function renderPlayerCard() {
         const grid = document.createElement("div");
         grid.className = playerMode === 90 ? "card-grid-90" : "card-grid-75";
@@ -3789,8 +3778,8 @@
         renderPlayerCard();
         pvFeedback.className = "pv-feedback";
         pvFeedback.textContent = "Cartón nuevo listo. ¡Suerte!";
-        if (playerConn && playerConn.open) {
-          try { playerConn.send({ type: "cardUpdate", card: playerCard }); } catch (e) {}
+        if (playerRoomCode && playerId) {
+          fbPut("salas/" + playerRoomCode + "/players/" + playerId + "/card", playerCard).catch(function () {});
         }
       }
 
@@ -3816,19 +3805,37 @@
         });
       }
 
+      function pollPlayerRoom() {
+        if (!playerRoomCode) return;
+        fbGet("salas/" + playerRoomCode + "/state").then(function (st) {
+          if (!st) return;
+          if ((st.mode === 75 || st.mode === 90) && st.mode !== playerMode) {
+            playerMode = st.mode;
+            regeneratePlayerCard();
+          }
+          updatePlayerLiveStrip(Array.isArray(st.drawn) ? st.drawn : []);
+        }).catch(function () {});
+
+        fbGet("salas/" + playerRoomCode + "/notice").then(function (n) {
+          if (n && n.text && n.ts && n.ts > playerLastNoticeTs) {
+            playerLastNoticeTs = n.ts;
+            showToast(n.text);
+          }
+        }).catch(function () {});
+      }
+
       function joinRoomAsPlayer(code, name) {
-        if (typeof window.Peer !== "function") {
-          showToast("No se pudo cargar la conexión de sala (revisa internet)");
-          return;
-        }
         code = String(code || "").replace(/\D/g, "").slice(0, 4);
         name = String(name || "Jugador").trim().slice(0, 18) || "Jugador";
         if (code.length !== 4) {
           showToast("Introduce el código de 4 números de la TV");
           return;
         }
+        if (playerPollTimer) { clearInterval(playerPollTimer); playerPollTimer = null; }
         playerRoomCode = code;
         playerName = name;
+        playerId = "p_" + Math.random().toString(36).slice(2, 10);
+        playerLastNoticeTs = Date.now();
         try { localStorage.setItem("bingo_player_name", name); } catch (e) {}
 
         roomModal.classList.remove("show");
@@ -3837,150 +3844,107 @@
         pvConnBadge.className = "pv-conn";
         pvConnBadge.textContent = "🟡 Conectando…";
         pvFeedback.className = "pv-feedback";
-        pvFeedback.textContent = "Conectando con la tele…";
+        pvFeedback.textContent = "Conectando a la sala " + code + "…";
+        pvRetryBtn.style.display = "none";
+
         playerCard = playerMode === 90 ? generateCard90() : generateCard75();
         playerMarked.clear();
         renderPlayerCard();
 
-        pvRetryBtn.style.display = "none";
-        let attempts = 0;
-        const maxAttempts = 3;
-        let connTimeout = null;
-
-        function clearConnTimeout() {
-          if (connTimeout) { clearTimeout(connTimeout); connTimeout = null; }
-        }
-
-        function attemptConnect() {
-          clearConnTimeout();
-          attempts++;
-          if (playerPeer) { try { playerPeer.destroy(); } catch (e) {} }
-          pvConnBadge.className = "pv-conn";
-          pvConnBadge.textContent = attempts > 1 ? ("🟡 Reintentando (" + attempts + "/" + maxAttempts + ")…") : "🟡 Conectando…";
-          pvFeedback.className = "pv-feedback";
-          pvFeedback.textContent = "Buscando la sala " + code + " en la tele…";
-
-          try {
-            playerPeer = new window.Peer(PEER_CONFIG);
-          } catch (err) {
+        fbGet("salas/" + code + "/state").then(function (st) {
+          if (!st) {
             pvConnBadge.className = "pv-conn err";
-            pvConnBadge.textContent = "🔴 Sin soporte WebRTC";
+            pvConnBadge.textContent = "🔴 Sala no encontrada";
+            pvFeedback.className = "pv-feedback bad";
+            pvFeedback.textContent = "No se encontró la sala " + code + ". Comprueba que esté abierta en la TV.";
             pvRetryBtn.style.display = "inline-flex";
             return;
           }
+          if (st.mode === 75 || st.mode === 90) {
+            playerMode = st.mode;
+            playerCard = playerMode === 90 ? generateCard90() : generateCard75();
+            renderPlayerCard();
+          }
+          updatePlayerLiveStrip(Array.isArray(st.drawn) ? st.drawn : []);
 
-          connTimeout = setTimeout(function () {
-            if (playerConn && playerConn.open) return;
-            if (attempts < maxAttempts) {
-              attemptConnect();
-            } else {
-              pvConnBadge.className = "pv-conn err";
-              pvConnBadge.textContent = "🔴 Tiempo agotado";
-              pvFeedback.className = "pv-feedback bad";
-              pvFeedback.textContent = "No respondió la sala " + code + ". Asegúrate de estar en la misma red Wi-Fi y con la sala abierta en la TV.";
-              pvRetryBtn.style.display = "inline-flex";
-            }
-          }, 8000);
-
-          playerPeer.on("open", function () {
-            playerConn = playerPeer.connect(PEER_PREFIX + code, { reliable: true });
-            playerConn.on("open", function () {
-              clearConnTimeout();
-              pvRetryBtn.style.display = "none";
-              pvConnBadge.className = "pv-conn online";
-              pvConnBadge.textContent = "🟢 Conectado a la TV";
-              pvFeedback.className = "pv-feedback";
-              pvFeedback.textContent = "¡Conectado! Toca los números que salgan en la tele";
-              playerConn.send({ type: "join", name: playerName, card: playerCard });
-            });
-            playerConn.on("data", function (data) {
-              if (!data || typeof data !== "object") return;
-              if (data.type === "state") {
-                if ((data.mode === 75 || data.mode === 90) && data.mode !== playerMode) {
-                  playerMode = data.mode;
-                  regeneratePlayerCard();
-                }
-                if (Array.isArray(data.drawn)) {
-                  updatePlayerLiveStrip(data.drawn);
-                }
-              } else if (data.type === "claimResult") {
-                if (data.ok) {
-                  pvFeedback.className = "pv-feedback ok";
-                  pvFeedback.textContent = data.claim === "bingo"
-                    ? "🏆 ¡¡¡BINGO VERIFICADO EN LA TV!!! ¡Enhorabuena!"
-                    : "🎉 ¡LÍNEA VERIFICADA EN LA TV! ¡Muy bien!";
-                  launchBalloons(data.claim === "bingo" ? 12 : 6);
-                } else {
-                  const miss = Array.isArray(data.missing) && data.missing.length ? data.missing.join(", ") : "algunos números";
-                  pvFeedback.className = "pv-feedback bad";
-                  pvFeedback.textContent = "❌ Aún no es " + (data.claim === "bingo" ? "Bingo" : "Línea") + ". Faltan: " + miss;
-                }
-              } else if (data.type === "notice" && data.text) {
-                showToast(data.text);
-              }
-            });
-            playerConn.on("close", function () {
-              clearConnTimeout();
-              pvConnBadge.className = "pv-conn err";
-              pvConnBadge.textContent = "🔴 Desconectado";
-              pvRetryBtn.style.display = "inline-flex";
-            });
-            playerConn.on("error", function (err) {
-              clearConnTimeout();
-              const t = (err && err.type) ? err.type : "red";
-              pvConnBadge.className = "pv-conn err";
-              pvConnBadge.textContent = "🔴 Error (" + t + ")";
-              pvRetryBtn.style.display = "inline-flex";
-            });
+          return fbPut("salas/" + code + "/players/" + playerId, {
+            name: playerName,
+            card: playerCard,
+            joinedAt: Date.now()
+          }).then(function () {
+            pvConnBadge.className = "pv-conn online";
+            pvConnBadge.textContent = "🟢 Conectado a la TV";
+            pvFeedback.textContent = "¡Conectado! Toca los números que salgan en la tele";
+            playerPollTimer = setInterval(pollPlayerRoom, 1300);
           });
-
-          playerPeer.on("error", function (err) {
-            clearConnTimeout();
-            const t = (err && err.type) ? err.type : "desconocido";
-            if (t === "peer-unavailable" && attempts < maxAttempts) {
-              setTimeout(attemptConnect, 900);
-              return;
-            }
-            pvConnBadge.className = "pv-conn err";
-            pvRetryBtn.style.display = "inline-flex";
-            pvFeedback.className = "pv-feedback bad";
-            if (t === "peer-unavailable") {
-              pvConnBadge.textContent = "🔴 Sala no encontrada";
-              pvFeedback.textContent = "No se encontró la sala " + code + ". Revisa que esté abierta en la TV con ese código.";
-            } else if (t === "network" || t === "server-error") {
-              pvConnBadge.textContent = "🔴 Servidor ocupado";
-              pvFeedback.textContent = "El servidor de salas no responde (" + t + "). Pulsa Reintentar en unos segundos.";
-            } else if (t === "webrtc") {
-              pvConnBadge.textContent = "🔴 Red bloqueada";
-              pvFeedback.textContent = "La red o el navegador bloquea la conexión directa WebRTC. Prueba con ambos en el mismo Wi-Fi.";
-            } else {
-              pvConnBadge.textContent = "🔴 Error (" + t + ")";
-              pvFeedback.textContent = "No se pudo conectar con la TV (" + t + "). Pulsa Reintentar.";
-            }
-          });
-        }
-
-        attemptConnect();
+        }).catch(function (err) {
+          pvConnBadge.className = "pv-conn err";
+          pvConnBadge.textContent = "🔴 Error de conexión";
+          pvFeedback.className = "pv-feedback bad";
+          pvFeedback.textContent = "No se pudo conectar (" + (err && err.message ? err.message : "red") + ").";
+          pvRetryBtn.style.display = "inline-flex";
+        });
       }
 
       function sendPlayerClaim(claimType) {
-        if (!playerConn || !playerConn.open) {
+        if (!playerRoomCode || !playerId) {
           showToast("No estás conectado a la TV");
           return;
         }
+        if (playerClaimTimer) { clearInterval(playerClaimTimer); playerClaimTimer = null; }
         pvFeedback.className = "pv-feedback";
         pvFeedback.textContent = "Comprobando tu " + (claimType === "bingo" ? "Bingo" : "Línea") + " en la tele…";
-        playerConn.send({
-          type: "claim",
-          claim: claimType,
+
+        fbPost("salas/" + playerRoomCode + "/claims", {
+          playerId: playerId,
           name: playerName,
-          card: playerCard
+          claim: claimType,
+          card: playerCard,
+          status: "pending",
+          ts: Date.now()
+        }).then(function (resp) {
+          const cid = resp && resp.name;
+          if (!cid) return;
+          let tries = 0;
+          playerClaimTimer = setInterval(function () {
+            tries++;
+            if (tries > 20) {
+              clearInterval(playerClaimTimer);
+              playerClaimTimer = null;
+              pvFeedback.className = "pv-feedback bad";
+              pvFeedback.textContent = "La tele no respondió todavía. Comprueba que siga abierta la sala.";
+              return;
+            }
+            fbGet("salas/" + playerRoomCode + "/claims/" + cid).then(function (val) {
+              if (!val || val.status === "pending") return;
+              clearInterval(playerClaimTimer);
+              playerClaimTimer = null;
+              if (val.status === "ok") {
+                pvFeedback.className = "pv-feedback ok";
+                pvFeedback.textContent = claimType === "bingo"
+                  ? "🏆 ¡¡¡BINGO VERIFICADO EN LA TV!!! ¡Enhorabuena!"
+                  : "🎉 ¡LÍNEA VERIFICADA EN LA TV! ¡Muy bien!";
+                launchBalloons(claimType === "bingo" ? 12 : 6);
+              } else {
+                const miss = Array.isArray(val.missing) && val.missing.length ? val.missing.join(", ") : "algunos números";
+                pvFeedback.className = "pv-feedback bad";
+                pvFeedback.textContent = "❌ Aún no es " + (claimType === "bingo" ? "Bingo" : "Línea") + ". Faltan: " + miss;
+              }
+            }).catch(function () {});
+          }, 700);
+        }).catch(function () {
+          pvFeedback.className = "pv-feedback bad";
+          pvFeedback.textContent = "No se pudo enviar el aviso. Comprueba tu conexión.";
         });
       }
 
       function leavePlayerView() {
-        if (playerPeer) { try { playerPeer.destroy(); } catch (e) {} playerPeer = null; }
-        playerConn = null;
+        if (playerPollTimer) { clearInterval(playerPollTimer); playerPollTimer = null; }
+        if (playerClaimTimer) { clearInterval(playerClaimTimer); playerClaimTimer = null; }
+        if (playerRoomCode && playerId) {
+          fbDelete("salas/" + playerRoomCode + "/players/" + playerId);
+        }
+        playerRoomCode = "";
         playerView.classList.remove("show");
       }
 
@@ -4044,7 +4008,6 @@
           }
         } catch (err) {}
       })();
-
 
       // ===== Cookie Notice & Legal Modal =====
       const COOKIE_KEY = "bingo_cookie_notice_v1";
