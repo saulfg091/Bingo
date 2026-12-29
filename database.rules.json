@@ -22,6 +22,9 @@
           "mode": {
             ".validate": "newData.val() === 75 || newData.val() === 90"
           },
+          "pattern75": {
+            ".validate": "newData.val() === 'line' || newData.val() === 'corners' || newData.val() === 'x' || newData.val() === 'frame'"
+          },
           "drawn": {
             "$idx": {
               ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 90"
@@ -64,7 +67,7 @@
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 18"
             },
             "card": {
-              ".validate": "newData.hasChildren()"
+              ".validate": "newData.hasChildren() && (!data.exists() || !root.child('salas').child($code).child('state').child('drawn').exists() || root.child('salas').child($code).child('state').child('roundEnded').val() === true)"
             },
             "joinedAt": {
               ".validate": "newData.isNumber()"

@@ -1,0 +1,25 @@
+{
+  "name": "¡Súper Bingo TV!",
+  "short_name": "Bingo TV",
+  "description": "Bingo familiar de 90 y 75 bolas para TV y móviles con voz en español.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#38bdf8",
+  "theme_color": "#38bdf8",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "img/mascot.jpg",
+      "sizes": "384x384",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "img/trophy.jpg",
+      "sizes": "384x384",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}
