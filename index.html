@@ -12,7 +12,7 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23f59e0b' stroke='%23ffffff' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='19' fill='%23ffffff'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-size='22' font-weight='900' font-family='system-ui,sans-serif' fill='%23b45309'%3E90%3C/text%3E%3C/svg%3E">
   <title>¡Súper Bingo TV!</title>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
-  <link rel="stylesheet" href="styles.css?v=2">
+  <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
   <!-- Decorative Theme Layers -->
@@ -181,7 +181,10 @@
         <div class="winners-box" id="winnersBox" style="display:none;">
           <div class="winners-head">
             <span>🏆 Ganadores de hoy</span>
-            <button type="button" class="winners-clear-btn" id="clearWinnersBtn" title="Borrar marcador">Limpiar</button>
+            <div style="display:flex; gap:4px;">
+              <button type="button" class="winners-clear-btn" id="openStatsBtn" title="Ver estadísticas de la noche">📊 Stats</button>
+              <button type="button" class="winners-clear-btn" id="clearWinnersBtn" title="Borrar marcador">Limpiar</button>
+            </div>
           </div>
           <div class="winners-list" id="winnersList"></div>
         </div>
@@ -209,6 +212,7 @@
         <button class="btn-secondary btn-celebrate-line" id="lineBtn" type="button">🎉 ¡Línea!</button>
         <button class="btn-secondary btn-celebrate-bingo" id="bingoBtn" type="button">🏆 ¡Bingo!</button>
         <button class="btn-secondary" id="resetBtn" type="button">🔄 Nueva</button>
+        <button class="btn-secondary" id="checkPaperBtn" type="button" title="Comprobar números de un cartón de papel">🔍 Comprobar</button>
         <button class="btn-secondary" id="legalBtn" type="button" title="Aviso legal, privacidad y cookies">⚖️ Legal</button>
       </div>
     </footer>
@@ -222,7 +226,11 @@
       </div>
       <h2 id="celebrationTitle">¡BINGO!</h2>
       <p id="celebrationSubtitle">¡Bravo! Vamos a comprobar el cartón en la tele.</p>
-      <button class="btn-primary" id="closeCelebrationBtn" type="button">Seguir jugando</button>
+      <div class="celeb-winner-card" id="celebrationWinnerCard" style="display:none;"></div>
+      <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+        <button class="btn-secondary" id="applauseBtn" type="button" style="padding:12px 20px; font-size:1.05rem;">👏 Aplaudir</button>
+        <button class="btn-primary" id="closeCelebrationBtn" type="button">Seguir jugando</button>
+      </div>
     </div>
   </div>
 
@@ -254,6 +262,7 @@
         <div class="segmented" id="modeSegmented">
           <button type="button" data-mode="90" class="selected">90 bolas</button>
           <button type="button" data-mode="75">75 bolas</button>
+          <button type="button" data-mode="60">60 rápida</button>
         </div>
       </div>
 
@@ -321,8 +330,19 @@
 
       <div class="modal-row">
         <div>
+          <label>Estadísticas y comprobador</label>
+          <small>Consulta la actividad de la noche o revisa un cartón impreso</small>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="btn-secondary" id="settingsStatsBtn" type="button" style="padding:7px 14px; font-size:0.86rem;">📊 Estadísticas</button>
+          <button class="btn-secondary" id="settingsCheckBtn" type="button" style="padding:7px 14px; font-size:0.86rem;">🔍 Comprobar</button>
+        </div>
+      </div>
+
+      <div class="modal-row">
+        <div>
           <label>Teclas rápidas</label>
-          <small>Espacio / Enter: sacar bola · R: repetir · A: auto · Z: deshacer</small>
+          <small>Espacio / Enter: sacar bola · R: repetir · A: auto · Z: deshacer · Flechas: navegar mando TV</small>
         </div>
       </div>
 
@@ -389,6 +409,7 @@
           </div>
           <div style="display:flex; gap:8px; justify-content:center; margin-top:14px; flex-wrap:wrap;">
             <button class="btn-secondary" id="copyRoomLinkBtn" type="button" style="padding:8px 14px; font-size:0.86rem;">📋 Copiar enlace</button>
+            <button class="btn-secondary btn-whatsapp" id="shareWhatsappBtn" type="button" style="padding:8px 14px; font-size:0.86rem;">📲 WhatsApp</button>
             <button class="btn-danger" id="closeRoomBtn" type="button" style="padding:8px 14px; font-size:0.86rem;">Cerrar sala</button>
           </div>
         </div>
@@ -402,6 +423,21 @@
         <div class="modal-row" style="flex-direction:column; align-items:flex-start;">
           <label for="joinNameInput">Tu nombre</label>
           <input class="room-input" id="joinNameInput" type="text" maxlength="18" placeholder="Ej: Lucas, Mamá, Papá…">
+        </div>
+        <div class="modal-row" style="flex-direction:column; align-items:flex-start;">
+          <label>Tu avatar</label>
+          <div class="avatar-picker" id="avatarPicker">
+            <button type="button" class="avatar-opt selected" data-avatar="🐶">🐶</button>
+            <button type="button" class="avatar-opt" data-avatar="🐱">🐱</button>
+            <button type="button" class="avatar-opt" data-avatar="🚀">🚀</button>
+            <button type="button" class="avatar-opt" data-avatar="🍕">🍕</button>
+            <button type="button" class="avatar-opt" data-avatar="👑">👑</button>
+            <button type="button" class="avatar-opt" data-avatar="🎮">🎮</button>
+            <button type="button" class="avatar-opt" data-avatar="🦁">🦁</button>
+            <button type="button" class="avatar-opt" data-avatar="🌟">🌟</button>
+            <button type="button" class="avatar-opt" data-avatar="🐸">🐸</button>
+            <button type="button" class="avatar-opt" data-avatar="🦄">🦄</button>
+          </div>
         </div>
         <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
           <button class="btn-secondary" id="backToRoomStartBtn" type="button" style="padding:8px 14px; font-size:0.88rem;">Volver</button>
@@ -505,6 +541,8 @@
           <tbody>
             <tr><td><code>super_bingo_tv_v3</code></td><td>Guardar bolas sacadas, diseño, voz, volúmenes y ganadores</td><td>Técnica</td><td>Local</td></tr>
             <tr><td><code>bingo_player_name</code></td><td>Recordar el apodo en salas multijugador</td><td>Técnica</td><td>Local</td></tr>
+            <tr><td><code>bingo_player_avatar</code></td><td>Recordar el emoji avatar en salas</td><td>Técnica</td><td>Local</td></tr>
+            <tr><td><code>bingo_stats_v1</code></td><td>Guardar estadísticas locales de la noche</td><td>Técnica</td><td>Local</td></tr>
             <tr><td><code>bingo_player_session_v1</code></td><td>Recuperar tu cartón si recargas el móvil en partida</td><td>Técnica</td><td>Local</td></tr>
             <tr><td><code>bingo_cookie_notice_v1</code></td><td>Recordar que ya viste este aviso</td><td>Técnica</td><td>Local</td></tr>
           </tbody>
@@ -519,8 +557,44 @@
     </div>
   </div>
 
+  <!-- Quick Paper Card Checker Modal -->
+  <div class="modal-backdrop" id="checkerModal" role="dialog" aria-modal="true" aria-labelledby="checkerModalTitle">
+    <div class="modal-card">
+      <h3 id="checkerModalTitle">🔍 Comprobar cartón de papel</h3>
+      <p style="font-size:0.88rem; color:#475569; font-weight:700; margin-bottom:10px;">
+        Escribe los números de una línea o cartón separados por espacios o comas (ej: <code>4 15 22 38 71</code>):
+      </p>
+      <input class="room-input" id="checkerInput" type="text" inputmode="decimal" placeholder="Ej: 4, 15, 22, 38, 71">
+      <div class="checker-result" id="checkerResult">Escribe los números para comprobarlos al instante.</div>
+      <div class="modal-footer">
+        <button class="btn-secondary" id="clearCheckerBtn" type="button">Limpiar</button>
+        <button class="btn-primary" id="closeCheckerModalBtn" type="button" style="padding:9px 22px; font-size:0.95rem;">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Night Statistics Modal -->
+  <div class="modal-backdrop" id="statsModal" role="dialog" aria-modal="true" aria-labelledby="statsModalTitle">
+    <div class="modal-card">
+      <h3 id="statsModalTitle">📊 Estadísticas de la noche</h3>
+      <div class="stats-grid" id="statsGrid"></div>
+      <div style="margin-top:12px;">
+        <strong style="font-size:0.88rem; color:#0369a1;">🔥 Números que más han salido:</strong>
+        <div class="stats-chips" id="statsHotBalls"></div>
+      </div>
+      <div style="margin-top:12px;">
+        <strong style="font-size:0.88rem; color:#0369a1;">🏆 Ranking de victorias:</strong>
+        <div class="stats-chips" id="statsRanking"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-danger" id="resetStatsBtn" type="button" style="padding:8px 16px; font-size:0.86rem;">Reiniciar stats</button>
+        <button class="btn-primary" id="closeStatsModalBtn" type="button" style="padding:9px 22px; font-size:0.95rem;">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
-  <script src="app.js?v=2" defer></script>
+  <script src="app.js?v=3" defer></script>
 </body>
 </html>

@@ -20,7 +20,7 @@
           ".write": "auth != null && root.child('salas').child($code).child('hostUid').val() === auth.uid",
           ".validate": "newData.hasChildren(['mode', 'roundId', 'roundEnded', 'updatedAt'])",
           "mode": {
-            ".validate": "newData.val() === 75 || newData.val() === 90"
+            ".validate": "newData.val() === 60 || newData.val() === 75 || newData.val() === 90"
           },
           "pattern75": {
             ".validate": "newData.val() === 'line' || newData.val() === 'corners' || newData.val() === 'x' || newData.val() === 'frame'"
@@ -65,6 +65,9 @@
             ".validate": "$pid.matches(/^[A-Za-z0-9_-]{2,128}$/) && newData.hasChildren(['name', 'card', 'joinedAt'])",
             "name": {
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 18"
+            },
+            "avatar": {
+              ".validate": "newData.isString() && newData.val().length <= 12"
             },
             "card": {
               ".validate": "newData.hasChildren() && (!data.exists() || !root.child('salas').child($code).child('state').child('drawn').exists() || root.child('salas').child($code).child('state').child('roundEnded').val() === true)"

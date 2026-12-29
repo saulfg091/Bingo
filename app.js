@@ -75,6 +75,10 @@
       };
 
       const VALID_THEMES = ["kids", "selva", "oceano", "atardecer", "galaxia", "clasico"];
+      const VALID_MODES = [60, 75, 90];
+      const VALID_AVATARS = ["🐶", "🐱", "🚀", "🍕", "👑", "🎮", "🦁", "🌟", "🐸", "🦄"];
+      const STATS_KEY = "bingo_stats_v1";
+      const AVATAR_KEY = "bingo_player_avatar";
       const THEME_META_COLORS = {
         kids: "#38bdf8",
         selva: "#16a34a",
@@ -163,7 +167,24 @@
       const celebrationImg = document.getElementById("celebrationImg");
       const celebrationTitle = document.getElementById("celebrationTitle");
       const celebrationSubtitle = document.getElementById("celebrationSubtitle");
+      const celebrationWinnerCard = document.getElementById("celebrationWinnerCard");
+      const applauseBtn = document.getElementById("applauseBtn");
       const closeCelebrationBtn = document.getElementById("closeCelebrationBtn");
+      const openStatsBtn = document.getElementById("openStatsBtn");
+      const settingsStatsBtn = document.getElementById("settingsStatsBtn");
+      const settingsCheckBtn = document.getElementById("settingsCheckBtn");
+      const checkPaperBtn = document.getElementById("checkPaperBtn");
+      const checkerModal = document.getElementById("checkerModal");
+      const checkerInput = document.getElementById("checkerInput");
+      const checkerResult = document.getElementById("checkerResult");
+      const clearCheckerBtn = document.getElementById("clearCheckerBtn");
+      const closeCheckerModalBtn = document.getElementById("closeCheckerModalBtn");
+      const statsModal = document.getElementById("statsModal");
+      const statsGrid = document.getElementById("statsGrid");
+      const statsHotBalls = document.getElementById("statsHotBalls");
+      const statsRanking = document.getElementById("statsRanking");
+      const resetStatsBtn = document.getElementById("resetStatsBtn");
+      const closeStatsModalBtn = document.getElementById("closeStatsModalBtn");
       const settingsModal = document.getElementById("settingsModal");
       const closeSettingsBtn = document.getElementById("closeSettingsBtn");
       const themePills = document.getElementById("themePills");
@@ -238,7 +259,7 @@
           if (!raw) return;
           const saved = JSON.parse(raw);
           if (VALID_THEMES.indexOf(saved.theme) !== -1) state.theme = saved.theme;
-          if (saved.mode === 75 || saved.mode === 90) state.mode = saved.mode;
+          if (VALID_MODES.indexOf(saved.mode) !== -1) state.mode = saved.mode;
           if (VALID_PATTERNS_75.indexOf(saved.pattern75) !== -1) state.pattern75 = saved.pattern75;
           if (Array.isArray(saved.drawn)) {
             const seen = new Set();
@@ -307,17 +328,19 @@
         state.winners.forEach(function (w) {
           const pill = document.createElement("span");
           pill.className = "winner-pill";
-          pill.textContent = (w.type === "bingo" ? "🏆 " : "🎉 ") + w.name + (w.type === "bingo" ? " (Bingo)" : " (Línea)");
+          pill.textContent = (w.avatar ? (w.avatar + " ") : (w.type === "bingo" ? "🏆 " : "🎉 ")) + w.name + (w.type === "bingo" ? " (Bingo)" : " (Línea)");
           winnersListEl.appendChild(pill);
         });
       }
 
-      function addWinnerRecord(type, name) {
+      function addWinnerRecord(type, name, avatar) {
         const clean = String(name || "Jugador").trim().slice(0, 18) || "Jugador";
-        state.winners.unshift({ type: type === "bingo" ? "bingo" : "line", name: clean, ts: Date.now() });
+        const av = avatar && VALID_AVATARS.indexOf(avatar) !== -1 ? avatar : "";
+        state.winners.unshift({ type: type === "bingo" ? "bingo" : "line", name: clean, avatar: av, ts: Date.now() });
         if (state.winners.length > 20) state.winners = state.winners.slice(0, 20);
         saveState();
         renderWinnersBox();
+        recordStatWin(type, clean);
       }
 
       function showToast(msg) {
@@ -339,21 +362,135 @@
         }
       }
 
+      // Night statistics persistence
+      let nightStats = { rounds: 0, bingoTurns: [], ballCounts: {}, winsByPlayer: {} };
+      function loadNightStats() {
+        try {
+          const raw = localStorage.getItem(STATS_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (typeof parsed.rounds === "number") nightStats.rounds = parsed.rounds;
+            if (Array.isArray(parsed.bingoTurns)) nightStats.bingoTurns = parsed.bingoTurns.slice(-50);
+            if (parsed.ballCounts && typeof parsed.ballCounts === "object") nightStats.ballCounts = parsed.ballCounts;
+            if (parsed.winsByPlayer && typeof parsed.winsByPlayer === "object") nightStats.winsByPlayer = parsed.winsByPlayer;
+          }
+        } catch (e) {}
+      }
+      function saveNightStats() {
+        try { localStorage.setItem(STATS_KEY, JSON.stringify(nightStats)); } catch (e) {}
+      }
+      function recordStatBall(n) {
+        const key = String(n);
+        nightStats.ballCounts[key] = (nightStats.ballCounts[key] || 0) + 1;
+        saveNightStats();
+      }
+      function recordStatWin(type, name) {
+        if (type === "bingo") {
+          nightStats.rounds++;
+          if (state.drawn.length > 0) nightStats.bingoTurns.push(state.drawn.length);
+        }
+        const clean = String(name || "Jugador").trim().slice(0, 18) || "Jugador";
+        nightStats.winsByPlayer[clean] = (nightStats.winsByPlayer[clean] || 0) + 1;
+        saveNightStats();
+      }
+      function renderStatsModal() {
+        const avgTurns = nightStats.bingoTurns.length
+          ? (nightStats.bingoTurns.reduce(function (a, b) { return a + b; }, 0) / nightStats.bingoTurns.length).toFixed(1)
+          : "—";
+        const totalBalls = Object.values(nightStats.ballCounts).reduce(function (a, b) { return a + b; }, 0);
+        statsGrid.innerHTML =
+          '<div class="stat-card"><strong>' + nightStats.rounds + '</strong><span>Rondas ganadas</span></div>' +
+          '<div class="stat-card"><strong>' + avgTurns + '</strong><span>Media bolas/Bingo</span></div>' +
+          '<div class="stat-card"><strong>' + totalBalls + '</strong><span>Bolas sacadas</span></div>';
+
+        const hot = Object.entries(nightStats.ballCounts)
+          .sort(function (a, b) { return b[1] - a[1]; })
+          .slice(0, 6);
+        statsHotBalls.innerHTML = hot.length
+          ? hot.map(function (kv) { return '<span class="stats-chip">Bola ' + kv[0] + ' (' + kv[1] + '×)</span>'; }).join("")
+          : '<span>Aún no hay suficientes bolas.</span>';
+
+        const rank = Object.entries(nightStats.winsByPlayer)
+          .sort(function (a, b) { return b[1] - a[1]; })
+          .slice(0, 6);
+        statsRanking.innerHTML = rank.length
+          ? rank.map(function (kv) { return '<span class="stats-chip">🏅 ' + kv[0] + ': ' + kv[1] + '</span>'; }).join("")
+          : '<span>Aún no hay victorias registradas.</span>';
+      }
+
+      // Realistic Web Audio drum roll tick & crowd applause
+      let noiseBuffer = null;
+      function getNoiseBuffer() {
+        if (!audioCtx) return null;
+        if (noiseBuffer) return noiseBuffer;
+        const len = Math.floor(audioCtx.sampleRate * 1.4);
+        const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+        noiseBuffer = buf;
+        return buf;
+      }
+
       function playTickSound() {
         if (!state.soundOn || state.sfxVolume <= 0) return;
         ensureAudio();
         if (!audioCtx) return;
         const now = audioCtx.currentTime;
+        // Soft plastic/wooden ball clack inside drum
+        const nb = getNoiseBuffer();
+        if (nb) {
+          const src = audioCtx.createBufferSource();
+          src.buffer = nb;
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = "bandpass";
+          filter.frequency.setValueAtTime(900 + Math.random() * 650, now);
+          filter.Q.setValueAtTime(3.2, now);
+          const gain = audioCtx.createGain();
+          gain.gain.setValueAtTime(Math.max(0.001, 0.14 * state.sfxVolume), now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(audioCtx.destination);
+          src.start(now, Math.random() * 0.8, 0.06);
+        }
         const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(620 + Math.random() * 240, now);
-        gain.gain.setValueAtTime(Math.max(0.001, 0.06 * state.sfxVolume), now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        const og = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(240 + Math.random() * 110, now);
+        osc.frequency.exponentialRampToValueAtTime(110, now + 0.04);
+        og.gain.setValueAtTime(Math.max(0.001, 0.06 * state.sfxVolume), now);
+        og.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+        osc.connect(og);
+        og.connect(audioCtx.destination);
         osc.start(now);
         osc.stop(now + 0.05);
+      }
+
+      function playApplauseSound() {
+        if (!state.soundOn || state.sfxVolume <= 0) return;
+        ensureAudio();
+        if (!audioCtx) return;
+        const nb = getNoiseBuffer();
+        if (!nb) return;
+        const now = audioCtx.currentTime;
+        for (let i = 0; i < 16; i++) {
+          const src = audioCtx.createBufferSource();
+          src.buffer = nb;
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = "bandpass";
+          filter.frequency.setValueAtTime(1000 + Math.random() * 1400, now);
+          filter.Q.setValueAtTime(1.1, now);
+          const gain = audioCtx.createGain();
+          const t = now + Math.random() * 1.1;
+          const peak = Math.max(0.002, (0.08 + Math.random() * 0.07) * state.sfxVolume);
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.linearRampToValueAtTime(peak, t + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14 + Math.random() * 0.1);
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(audioCtx.destination);
+          src.start(t, Math.random() * 0.6, 0.25);
+        }
       }
 
       function playDrawSound() {
@@ -562,10 +699,10 @@
         boardBuiltMode = state.mode;
         boardBuiltTheme = state.theme;
 
-        if (state.mode === 90) {
+        if (state.mode === 90 || state.mode === 60) {
           const grid = document.createElement("div");
-          grid.className = "board-grid-90";
-          for (let n = 1; n <= 90; n++) {
+          grid.className = state.mode === 60 ? "board-grid-60" : "board-grid-90";
+          for (let n = 1; n <= state.mode; n++) {
             grid.appendChild(createBoardCell(n, getColorForNumber(n)));
           }
           boardContainer.innerHTML = "";
@@ -850,6 +987,7 @@
             rollRafId = null;
             isDrawingAnim = false;
             state.drawn.push(next);
+            recordStatBall(next);
             justLandedNumber = next;
             saveState();
             playDrawSound();
@@ -934,7 +1072,7 @@
         if (rollRafId) { cancelAnimationFrame(rollRafId); rollRafId = null; }
         if (rollTimer) { clearInterval(rollTimer); rollTimer = null; }
         isDrawingAnim = false;
-        if (newMode === 75 || newMode === 90) state.mode = newMode;
+        if (VALID_MODES.indexOf(newMode) !== -1) state.mode = newMode;
         state.drawn = [];
         hostRoundId = Date.now();
         hostRoundEnded = false;
@@ -1062,6 +1200,7 @@
             ts: Date.now()
           }).catch(function () {});
         }
+        if (celebrationWinnerCard) { celebrationWinnerCard.style.display = "none"; celebrationWinnerCard.innerHTML = ""; }
         celebrationImg.src = isBingo ? TROPHY_SRC : MASCOT_SRC;
         celebrationTitle.textContent = isBingo ? "¡BINGO!" : "¡LÍNEA!";
         celebrationSubtitle.textContent = isBingo
@@ -1069,6 +1208,7 @@
           : "¡Muy bien! Comprobad la línea y seguimos jugando.";
         celebrationOverlay.classList.add("show");
         playCelebrationSound(isBingo);
+        playApplauseSound();
         playVoiceOrAudio(isBingo ? "bingo" : "linea", isBingo ? "¡Bingo! ¡Felicidades!" : "¡Línea! ¡Muy bien!");
 
         // Dual confetti cannons
@@ -1120,6 +1260,81 @@
       lineBtn.addEventListener("click", function () { ensureAudio(); triggerCelebration("line"); });
       bingoBtn.addEventListener("click", function () { ensureAudio(); triggerCelebration("bingo"); });
       closeCelebrationBtn.addEventListener("click", function () { celebrationOverlay.classList.remove("show"); });
+      applauseBtn.addEventListener("click", function () {
+        ensureAudio();
+        playApplauseSound();
+        fireCannon(0, confettiCanvas.height * 0.85, 40, 0.9, -Math.PI * 0.32);
+        fireCannon(confettiCanvas.width, confettiCanvas.height * 0.85, 40, 0.9, -Math.PI * 0.68);
+      });
+
+      function renderCheckerResult() {
+        const raw = String(checkerInput.value || "").trim();
+        if (!raw) {
+          checkerResult.textContent = "Escribe los números para comprobarlos al instante.";
+          return;
+        }
+        const tokens = raw.split(/[\s,;.\-]+/).filter(Boolean);
+        const drawnSet = new Set(state.drawn);
+        const hits = [];
+        const misses = [];
+        const invalid = [];
+        const seen = new Set();
+        tokens.forEach(function (tok) {
+          const n = Number(tok);
+          if (!Number.isInteger(n) || n < 1 || n > state.mode) {
+            invalid.push(tok);
+            return;
+          }
+          if (seen.has(n)) return;
+          seen.add(n);
+          if (drawnSet.has(n)) hits.push(n);
+          else misses.push(n);
+        });
+        let html = "";
+        if (hits.length + misses.length > 0) {
+          if (misses.length === 0) {
+            html += "<div>✅ <strong>¡TODOS HAN SALIDO! (" + hits.length + " de " + hits.length + ")</strong></div>";
+          } else {
+            html += "<div>⏳ Han salido <strong>" + hits.length + "</strong> · Faltan <strong>" + misses.length + "</strong></div>";
+          }
+          html += '<div class="checker-pills">';
+          hits.forEach(function (n) { html += '<span class="chk-pill ok">✓ ' + n + '</span>'; });
+          misses.forEach(function (n) { html += '<span class="chk-pill miss">✗ ' + n + '</span>'; });
+          invalid.forEach(function (t) { html += '<span class="chk-pill invalid">? ' + t + '</span>'; });
+          html += '</div>';
+        } else {
+          html = "No hay números válidos (1–" + state.mode + ").";
+        }
+        checkerResult.innerHTML = html;
+      }
+
+      function openCheckerModal() {
+        settingsModal.classList.remove("show");
+        checkerModal.classList.add("show");
+        renderCheckerResult();
+        setTimeout(function () { checkerInput.focus(); }, 60);
+      }
+      function openStatsModal() {
+        settingsModal.classList.remove("show");
+        renderStatsModal();
+        statsModal.classList.add("show");
+      }
+      checkPaperBtn.addEventListener("click", openCheckerModal);
+      settingsCheckBtn.addEventListener("click", openCheckerModal);
+      checkerInput.addEventListener("input", renderCheckerResult);
+      clearCheckerBtn.addEventListener("click", function () { checkerInput.value = ""; renderCheckerResult(); checkerInput.focus(); });
+      closeCheckerModalBtn.addEventListener("click", function () { checkerModal.classList.remove("show"); });
+      checkerModal.addEventListener("click", function (e) { if (e.target === checkerModal) checkerModal.classList.remove("show"); });
+      openStatsBtn.addEventListener("click", openStatsModal);
+      settingsStatsBtn.addEventListener("click", openStatsModal);
+      closeStatsModalBtn.addEventListener("click", function () { statsModal.classList.remove("show"); });
+      statsModal.addEventListener("click", function (e) { if (e.target === statsModal) statsModal.classList.remove("show"); });
+      resetStatsBtn.addEventListener("click", function () {
+        nightStats = { rounds: 0, bingoTurns: [], ballCounts: {}, winsByPlayer: {} };
+        saveNightStats();
+        renderStatsModal();
+        showToast("Estadísticas reiniciadas");
+      });
 
       soundToggle.addEventListener("click", function () {
         state.soundOn = !state.soundOn;
@@ -1251,7 +1466,9 @@
           resetModal.classList.contains("show") ||
           roomModal.classList.contains("show") ||
           cardModal.classList.contains("show") ||
-          legalModal.classList.contains("show")
+          legalModal.classList.contains("show") ||
+          checkerModal.classList.contains("show") ||
+          statsModal.classList.contains("show")
         ) {
           if (e.key === "Escape") {
             settingsModal.classList.remove("show");
@@ -1259,7 +1476,21 @@
             roomModal.classList.remove("show");
             cardModal.classList.remove("show");
             legalModal.classList.remove("show");
+            checkerModal.classList.remove("show");
+            statsModal.classList.remove("show");
           }
+          return;
+        }
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "ArrowDown" || e.key === "ArrowUp") {
+          const focusables = Array.from(document.querySelectorAll(".app button:not(:disabled), .app select:not(:disabled)")).filter(function (el) {
+            return el.offsetParent !== null;
+          });
+          if (!focusables.length) return;
+          e.preventDefault();
+          const idx = focusables.indexOf(document.activeElement);
+          const step = (e.key === "ArrowRight" || e.key === "ArrowDown") ? 1 : -1;
+          const nextIdx = idx === -1 ? 0 : (idx + step + focusables.length) % focusables.length;
+          focusables[nextIdx].focus();
           return;
         }
         if (e.code === "Space" || e.key === "Enter") {
@@ -1346,6 +1577,25 @@
           rowsWithNum.forEach(function (r, idx) { card[r][c] = nums[idx]; });
         }
         return card;
+      }
+
+      // Quick 60-ball card: 3x3, 9 unique numbers (cols: 1-20, 21-40, 41-60), sorted ascending per col
+      function generateCard60() {
+        const card = [[null, null, null], [null, null, null], [null, null, null]];
+        for (let c = 0; c < 3; c++) {
+          const min = c * 20 + 1;
+          const pool = [];
+          for (let n = min; n < min + 20; n++) pool.push(n);
+          const nums = shuffle(pool).slice(0, 3).sort(function (a, b) { return a - b; });
+          for (let r = 0; r < 3; r++) card[r][c] = nums[r];
+        }
+        return card;
+      }
+
+      function generateCardForMode(mode) {
+        if (mode === 60) return generateCard60();
+        if (mode === 75) return generateCard75();
+        return generateCard90();
       }
 
       // Official American 75-ball card: 5x5, B(1-15) I(16-30) N(31-45) G(46-60) O(61-75), center FREE
@@ -1452,11 +1702,13 @@
       }
 
       function buildSixCardsPrintHTML(mode) {
-        const cards = mode === 90 ? generateSeries90() : Array.from({ length: 6 }, generateCard75);
+        const cards = mode === 90 ? generateSeries90() : Array.from({ length: 6 }, function () { return generateCardForMode(mode); });
         const serial = String(Math.floor(10000 + Math.random() * 90000));
         const subtitle = mode === 90
           ? "Serie oficial de 6 cartones (contiene todos los números del 1 al 90 sin repetir)"
-          : "Hoja de 6 cartones de Bingo de 75 bolas (B-I-N-G-O)";
+          : (mode === 60
+              ? "Hoja de 6 cartones rápidos de 60 bolas (3×3, 9 números cada uno)"
+              : "Hoja de 6 cartones de Bingo de 75 bolas (B-I-N-G-O)");
         const cardsHtml = cards.map(function (card, idx) {
           if (mode === 90) {
             const cells = card.map(function (row) {
@@ -1467,6 +1719,12 @@
               }).join("");
             }).join("");
             return '<div class="ticket"><div class="thead"><span>¡Súper Bingo TV!</span><span>Cartón ' + (idx + 1) + ' · #' + serial + '</span></div><div class="g90">' + cells + '</div></div>';
+          }
+          if (mode === 60) {
+            const cells = card.map(function (row) {
+              return row.map(function (val) { return '<div class="c">' + val + '</div>'; }).join("");
+            }).join("");
+            return '<div class="ticket"><div class="thead"><span>¡Súper Bingo TV! · Rápida</span><span>Cartón ' + (idx + 1) + ' · #' + serial + '</span></div><div class="g60">' + cells + '</div></div>';
           }
           const heads = ["B","I","N","G","O"].map(function (l) { return '<div class="h75">' + l + '</div>'; }).join("");
           const cells = card.map(function (row) {
@@ -1499,6 +1757,7 @@
   .thead { display: flex; justify-content: space-between; font-size: 0.72rem; font-weight: 900; color: #0369a1; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
   .g90 { display: grid; grid-template-columns: repeat(9, 1fr); border: 1.5px solid #0284c7; }
   .g75 { display: grid; grid-template-columns: repeat(5, 1fr); border: 1.5px solid #0284c7; }
+  .g60 { display: grid; grid-template-columns: repeat(3, 1fr); border: 1.5px solid #0284c7; }
   .h75 { background: #0ea5e9; color: #fff; font-weight: 900; font-size: 1rem; text-align: center; padding: 4px 0; border: 1px solid #0284c7; }
   .c { border: 1px solid #64748b; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: ${mode === 90 ? "1.25rem" : "1.15rem"}; height: ${mode === 90 ? "40px" : "44px"}; }
   .c.empty { background: #bae6fd; }
@@ -1616,7 +1875,7 @@
       }
 
       function buildStandaloneCardHTML(mode) {
-        const cardData = mode === 90 ? generateCard90() : generateCard75();
+        const cardData = generateCardForMode(mode);
         const serial = String(Math.floor(1000 + Math.random() * 9000));
         const json = JSON.stringify(cardData);
         return `<!DOCTYPE html>
@@ -1682,6 +1941,17 @@
     padding: 10px;
     border-radius: 18px;
     border: 3px solid #0284c7;
+  }
+  .grid-60 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    background: #bae6fd;
+    padding: 12px;
+    border-radius: 18px;
+    border: 3px solid #0284c7;
+    max-width: 360px;
+    margin: 0 auto;
   }
   .head {
     background: linear-gradient(135deg, #0ea5e9, #0284c7);
@@ -1843,6 +2113,16 @@
     }
     return out;
   }
+  function genCard60() {
+    const out = [[null,null,null],[null,null,null],[null,null,null]];
+    for (let c = 0; c < 3; c++) {
+      const pool = [];
+      for (let n = c * 20 + 1; n < c * 20 + 21; n++) pool.push(n);
+      const nums = shuffle(pool).slice(0, 3).sort((a, b) => a - b);
+      for (let r = 0; r < 3; r++) out[r][c] = nums[r];
+    }
+    return out;
+  }
   function renderCard() {
     grid.innerHTML = "";
     if (mode === 75) {
@@ -1905,7 +2185,7 @@
     else status.textContent = marked + " de " + total + " números tachados";
   }
   document.getElementById("newStandaloneBtn").onclick = () => {
-    card = mode === 90 ? genCard90() : genCard75();
+    card = mode === 90 ? genCard90() : (mode === 75 ? genCard75() : genCard60());
     const s = String(Math.floor(1000 + Math.random() * 9000));
     if (badge) badge.textContent = mode + " bolas · #" + s;
     document.title = "Cartón de Bingo " + mode + " bolas #" + s;
@@ -1932,10 +2212,10 @@
       const openNewWinBtn = document.getElementById("openNewWinBtn");
 
       function renderModalCard() {
-        const card = state.mode === 90 ? generateCard90() : generateCard75();
+        const card = generateCardForMode(state.mode);
         cardModalTitle.textContent = "🎟️ Cartón de Bingo (" + state.mode + " bolas)";
         const grid = document.createElement("div");
-        grid.className = state.mode === 90 ? "card-grid-90" : "card-grid-75";
+        grid.className = state.mode === 90 ? "card-grid-90" : (state.mode === 75 ? "card-grid-75" : "card-grid-60");
         if (state.mode === 75) {
           ["B", "I", "N", "G", "O"].forEach(function (l) {
             const h = document.createElement("div");
@@ -2038,9 +2318,11 @@
       const connectedCountEl = document.getElementById("connectedCount");
       const playersChipsEl = document.getElementById("playersChips");
       const copyRoomLinkBtn = document.getElementById("copyRoomLinkBtn");
+      const shareWhatsappBtn = document.getElementById("shareWhatsappBtn");
       const closeRoomBtn = document.getElementById("closeRoomBtn");
       const joinCodeInput = document.getElementById("joinCodeInput");
       const joinNameInput = document.getElementById("joinNameInput");
+      const avatarPicker = document.getElementById("avatarPicker");
       const backToRoomStartBtn = document.getElementById("backToRoomStartBtn");
       const joinRoomConfirmBtn = document.getElementById("joinRoomConfirmBtn");
 
@@ -2077,6 +2359,7 @@
       let playerNoticeTimer = null;
       let playerClaimTimer = null;
       let playerName = "";
+      let playerAvatar = "🐶";
       let playerMode = 90;
       let playerPattern75 = "line";
       let playerCard = null;
@@ -2102,6 +2385,7 @@
             code: playerRoomCode,
             playerId: playerId,
             name: playerName,
+            avatar: playerAvatar,
             mode: playerMode,
             card: playerCard,
             marked: Array.from(playerMarked),
@@ -2243,7 +2527,8 @@
         list.forEach(function (p) {
           const chip = document.createElement("span");
           chip.className = "player-chip";
-          chip.textContent = "🟢 " + (p.name || "Jugador");
+          const av = (p.avatar && VALID_AVATARS.indexOf(p.avatar) !== -1) ? p.avatar : "🟢";
+          chip.textContent = av + " " + (p.name || "Jugador");
           playersChipsEl.appendChild(chip);
         });
       }
@@ -2340,16 +2625,49 @@
         return { ok: missing.length === 0, missing: missing.slice(0, 8) };
       }
 
-      function triggerVerifiedCelebration(claimType, winnerName) {
+      function renderCelebrationWinnerCard(card, drawnArr) {
+        if (!celebrationWinnerCard) return;
+        if (!Array.isArray(card) || !card.length) {
+          celebrationWinnerCard.style.display = "none";
+          celebrationWinnerCard.innerHTML = "";
+          return;
+        }
+        const drawnSet = new Set(drawnArr || []);
+        const rows = card.length;
+        const cols = card[0] ? card[0].length : 0;
+        const grid = document.createElement("div");
+        grid.className = cols === 9 ? "celeb-grid-90" : (cols === 5 ? "celeb-grid-75" : "celeb-grid-60");
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const v = card[r][c];
+            const d = document.createElement("div");
+            if (v === null) d.className = "celeb-cell empty";
+            else if (v === "FREE") { d.className = "celeb-cell free"; d.textContent = "★"; }
+            else {
+              d.className = "celeb-cell" + (drawnSet.has(v) ? " hit" : "");
+              d.textContent = String(v);
+            }
+            grid.appendChild(d);
+          }
+        }
+        celebrationWinnerCard.innerHTML = "";
+        celebrationWinnerCard.appendChild(grid);
+        celebrationWinnerCard.style.display = "block";
+      }
+
+      function triggerVerifiedCelebration(claimType, winnerName, winningCard, avatar) {
         stopAuto();
         resizeConfetti();
         const isBingo = claimType === "bingo";
-        addWinnerRecord(claimType, winnerName);
+        const av = (avatar && VALID_AVATARS.indexOf(avatar) !== -1) ? avatar : (isBingo ? "🏆" : "🎉");
+        addWinnerRecord(claimType, winnerName, av);
         celebrationImg.src = isBingo ? TROPHY_SRC : MASCOT_SRC;
-        celebrationTitle.textContent = (isBingo ? "¡BINGO" : "¡LÍNEA") + " DE " + String(winnerName || "JUGADOR").toUpperCase() + "!";
+        celebrationTitle.textContent = av + " " + (isBingo ? "¡BINGO" : "¡LÍNEA") + " DE " + String(winnerName || "JUGADOR").toUpperCase() + "!";
         celebrationSubtitle.textContent = "✅ Comprobado en la tele: todos los números han salido.";
+        renderCelebrationWinnerCard(winningCard, state.drawn);
         celebrationOverlay.classList.add("show");
         playCelebrationSound(isBingo);
+        playApplauseSound();
         playVoiceOrAudio(
           isBingo ? "bingo" : "linea",
           isBingo ? ("¡Bingo de " + winnerName + "! ¡Felicidades!") : ("¡Línea de " + winnerName + "! ¡Muy bien!")
@@ -2458,7 +2776,8 @@
                   hostRoundEnded = true;
                   broadcastStateToPlayers();
                 }
-                triggerVerifiedCelebration(claimType, name);
+                const avatar = playerRecord && playerRecord.avatar ? playerRecord.avatar : "";
+                triggerVerifiedCelebration(claimType, name, officialCard, avatar);
                 fbPut("salas/" + activeCode + "/notice", {
                   text: (claimType === "bingo"
                     ? ("🏆 ¡BINGO de " + name + "! Ya podéis generar un cartón nuevo.")
@@ -2555,7 +2874,7 @@
           pvPatternTag.style.display = "none";
         }
         const grid = document.createElement("div");
-        grid.className = playerMode === 90 ? "card-grid-90" : "card-grid-75";
+        grid.className = playerMode === 90 ? "card-grid-90" : (playerMode === 75 ? "card-grid-75" : "card-grid-60");
         if (playerMode === 75) {
           ["B", "I", "N", "G", "O"].forEach(function (l) {
             const h = document.createElement("div");
@@ -2607,7 +2926,7 @@
           return;
         }
         playerMarked.clear();
-        playerCard = playerMode === 90 ? generateCard90() : generateCard75();
+        playerCard = generateCardForMode(playerMode);
         renderPlayerCard();
         pvFeedback.className = "pv-feedback";
         pvFeedback.textContent = "Cartón nuevo listo. ¡Suerte!";
@@ -2669,7 +2988,7 @@
         }
         const drawn = Array.isArray(st.drawn) ? st.drawn : [];
         const newRound = st.roundId && playerCurrentRoundId !== null && st.roundId !== playerCurrentRoundId;
-        const modeChanged = (st.mode === 75 || st.mode === 90) && st.mode !== playerMode;
+        const modeChanged = VALID_MODES.indexOf(st.mode) !== -1 && st.mode !== playerMode;
         const patternChanged = VALID_PATTERNS_75.indexOf(st.pattern75) !== -1 && st.pattern75 !== playerPattern75;
         if (patternChanged) playerPattern75 = st.pattern75;
         if (modeChanged) {
@@ -2809,21 +3128,25 @@
         requestWakeLock();
         playerRoomCode = code;
         playerName = name;
+        playerAvatar = (restoredSession && VALID_AVATARS.indexOf(restoredSession.avatar) !== -1) ? restoredSession.avatar : playerAvatar;
         playerId = (restoredSession && restoredSession.playerId) || ("p_" + Math.random().toString(36).slice(2, 10));
         playerLastNoticeTs = Date.now();
         playerCurrentRoundId = (restoredSession && restoredSession.roundId) || null;
-        playerMode = (restoredSession && (restoredSession.mode === 75 || restoredSession.mode === 90)) ? restoredSession.mode : 90;
+        playerMode = (restoredSession && VALID_MODES.indexOf(restoredSession.mode) !== -1) ? restoredSession.mode : 90;
         playerHighlightHints = !!(restoredSession && restoredSession.highlight);
         playerAutoMark = !!(restoredSession && restoredSession.autoMark);
         playerDrawnSet = new Set();
         playerPrevDrawnCount = 0;
         pvNewRoundBanner.classList.remove("show");
         pvNewCardBtn.classList.remove("pv-new-card-prompt");
-        try { localStorage.setItem("bingo_player_name", name); } catch (e) {}
+        try {
+          localStorage.setItem("bingo_player_name", name);
+          localStorage.setItem(AVATAR_KEY, playerAvatar);
+        } catch (e) {}
 
         roomModal.classList.remove("show");
         playerView.classList.add("show");
-        pvPlayerName.textContent = "🎟️ " + name + " · Sala " + code;
+        pvPlayerName.textContent = playerAvatar + " " + name + " · Sala " + code;
         pvConnBadge.className = "pv-conn";
         pvConnBadge.textContent = "🟡 Conectando…";
         pvFeedback.className = "pv-feedback";
@@ -2834,7 +3157,7 @@
           playerCard = restoredSession.card;
           playerMarked = new Set(Array.isArray(restoredSession.marked) ? restoredSession.marked : []);
         } else {
-          playerCard = playerMode === 90 ? generateCard90() : generateCard75();
+          playerCard = generateCardForMode(playerMode);
           playerMarked.clear();
         }
         renderPlayerCard();
@@ -2858,8 +3181,8 @@
             (!restoredSession.roundId || !st.roundId || Number(restoredSession.roundId) === Number(st.roundId));
 
           if (!sameRestoredRound) {
-            if (st.mode === 75 || st.mode === 90) playerMode = st.mode;
-            playerCard = playerMode === 90 ? generateCard90() : generateCard75();
+            if (VALID_MODES.indexOf(st.mode) !== -1) playerMode = st.mode;
+            playerCard = generateCardForMode(playerMode);
             playerMarked.clear();
           }
           const initialDrawn = Array.isArray(st.drawn) ? st.drawn : [];
@@ -2872,9 +3195,10 @@
           savePlayerSession();
 
           return (sameRestoredRound
-            ? fbPatch("salas/" + code + "/players/" + playerId, { name: playerName, joinedAt: Date.now() })
+            ? fbPatch("salas/" + code + "/players/" + playerId, { name: playerName, avatar: playerAvatar, joinedAt: Date.now() })
             : fbPut("salas/" + code + "/players/" + playerId, {
                 name: playerName,
+                avatar: playerAvatar,
                 card: playerCard,
                 joinedAt: Date.now()
               })
@@ -2992,7 +3316,26 @@
         roomStartArea.style.display = "none";
         roomActiveArea.style.display = "none";
         roomJoinForm.style.display = "block";
-        try { joinNameInput.value = localStorage.getItem("bingo_player_name") || ""; } catch (e) {}
+        try {
+          joinNameInput.value = localStorage.getItem("bingo_player_name") || "";
+          const savedAv = localStorage.getItem(AVATAR_KEY);
+          if (savedAv && VALID_AVATARS.indexOf(savedAv) !== -1) playerAvatar = savedAv;
+        } catch (e) {}
+        Array.from(avatarPicker.querySelectorAll("button")).forEach(function (b) {
+          b.classList.toggle("selected", b.getAttribute("data-avatar") === playerAvatar);
+        });
+      });
+      Array.from(avatarPicker.querySelectorAll("button")).forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const av = btn.getAttribute("data-avatar");
+          if (VALID_AVATARS.indexOf(av) !== -1) {
+            playerAvatar = av;
+            try { localStorage.setItem(AVATAR_KEY, av); } catch (e) {}
+            Array.from(avatarPicker.querySelectorAll("button")).forEach(function (b) {
+              b.classList.toggle("selected", b.getAttribute("data-avatar") === av);
+            });
+          }
+        });
       });
       backToRoomStartBtn.addEventListener("click", function () {
         roomJoinForm.style.display = "none";
@@ -3009,6 +3352,15 @@
             joinRoomAsPlayer(joinCodeInput.value, joinNameInput.value);
           }
         });
+      });
+      shareWhatsappBtn.addEventListener("click", function () {
+        const url = getRoomUrl(hostRoomCode);
+        if (!url) {
+          showToast("El enlace de WhatsApp solo funciona cuando la web está publicada (HTTP/HTTPS)");
+          return;
+        }
+        const msg = "¡Únete a nuestra partida de ¡Súper Bingo TV! 🎉\nCódigo de sala: " + hostRoomCode + "\nEntra aquí con tu móvil: " + url;
+        window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank", "noopener");
       });
       closeRoomBtn.addEventListener("click", closeHostRoom);
       copyRoomLinkBtn.addEventListener("click", function () {
@@ -3070,7 +3422,14 @@
           }
           if (sala && /^\d{4}(\d{2})?$/.test(sala)) {
             joinCodeInput.value = sala;
-            try { joinNameInput.value = localStorage.getItem("bingo_player_name") || ""; } catch (e) {}
+            try {
+              joinNameInput.value = localStorage.getItem("bingo_player_name") || "";
+              const savedAv = localStorage.getItem(AVATAR_KEY);
+              if (savedAv && VALID_AVATARS.indexOf(savedAv) !== -1) playerAvatar = savedAv;
+            } catch (e) {}
+            Array.from(avatarPicker.querySelectorAll("button")).forEach(function (b) {
+              b.classList.toggle("selected", b.getAttribute("data-avatar") === playerAvatar);
+            });
             roomStartArea.style.display = "none";
             roomActiveArea.style.display = "none";
             roomJoinForm.style.display = "block";
@@ -3145,6 +3504,7 @@
 
       // Init
       loadState();
+      loadNightStats();
       applyTheme(state.theme);
       populateVoices();
       resizeConfetti();

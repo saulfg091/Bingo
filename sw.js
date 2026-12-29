@@ -1,9 +1,9 @@
-const CACHE_NAME = "super-bingo-tv-v2";
+const CACHE_NAME = "super-bingo-tv-v3";
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./styles.css?v=2",
-  "./app.js?v=2",
+  "./styles.css?v=3",
+  "./app.js?v=3",
   "./manifest.json",
   "./img/mascot.jpg",
   "./img/trophy.jpg"
