@@ -74,7 +74,15 @@
         frame: "Marco completo"
       };
 
-      const VALID_THEMES = ["kids", "selva", "galaxia", "clasico"];
+      const VALID_THEMES = ["kids", "selva", "oceano", "atardecer", "galaxia", "clasico"];
+      const THEME_META_COLORS = {
+        kids: "#38bdf8",
+        selva: "#16a34a",
+        oceano: "#0e7490",
+        atardecer: "#f97316",
+        galaxia: "#1e1b4b",
+        clasico: "#0b101b"
+      };
       const VALID_PATTERNS_75 = ["line", "corners", "x", "frame"];
       const PLAYER_SESSION_KEY = "bingo_player_session_v1";
 
@@ -212,6 +220,8 @@
         if (VALID_THEMES.indexOf(theme) === -1) theme = "kids";
         state.theme = theme;
         document.documentElement.setAttribute("data-theme", theme);
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme && THEME_META_COLORS[theme]) metaTheme.setAttribute("content", THEME_META_COLORS[theme]);
         Array.from(themePills.querySelectorAll("button")).forEach(function (b) {
           b.classList.toggle("active", b.getAttribute("data-theme-btn") === theme);
         });
@@ -790,6 +800,20 @@
         updateSuspenseBadge();
       }
 
+      function cryptoRandomInt(max) {
+        if (max <= 1) return 0;
+        if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+          const range = 0x100000000;
+          const limit = range - (range % max);
+          const buf = new Uint32Array(1);
+          do {
+            window.crypto.getRandomValues(buf);
+          } while (buf[0] >= limit);
+          return buf[0] % max;
+        }
+        return Math.floor(Math.random() * max);
+      }
+
       // Smooth GPU-composited rolling animation (no per-tick gradient repaints for TVs)
       function drawBall() {
         if (isDrawingAnim) return;
@@ -802,7 +826,7 @@
         for (let i = 1; i <= state.mode; i++) {
           if (!drawnSet.has(i)) pool.push(i);
         }
-        const next = pool[Math.floor(Math.random() * pool.length)];
+        const next = pool[cryptoRandomInt(pool.length)];
 
         isDrawingAnim = true;
         drawBtn.disabled = true;
@@ -842,7 +866,7 @@
 
           if (now - lastTickTs >= tickInterval) {
             lastTickTs = now;
-            const fake = pool[Math.floor(Math.random() * pool.length)];
+            const fake = pool[cryptoRandomInt(pool.length)];
             ballLetterEl.textContent = state.mode === 75 ? getLetterFor75(fake) : "";
             ballNumberEl.textContent = String(fake);
             ballNumberEl.classList.remove("tick");
@@ -1259,7 +1283,7 @@
       function shuffle(arr) {
         const a = arr.slice();
         for (let i = a.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
+          const j = cryptoRandomInt(i + 1);
           const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
         }
         return a;
@@ -1383,7 +1407,7 @@
               // Prefer cards with lowest total so distribution balances cleanly
               const minTotal = eligible.reduce(function (m, k) { return Math.min(m, totals[k]); }, 99);
               const best = eligible.filter(function (k) { return totals[k] <= minTotal + 1; });
-              const pick = best[Math.floor(Math.random() * best.length)];
+              const pick = best[cryptoRandomInt(best.length)];
               counts[pick][c]++;
               totals[pick]++;
               rem--;
@@ -1761,10 +1785,21 @@
   const status = document.getElementById("status");
   const badge = document.querySelector(".badge");
   let els = [];
+  function cryptoRandInt(max) {
+    if (max <= 1) return 0;
+    if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+      const range = 0x100000000;
+      const limit = range - (range % max);
+      const buf = new Uint32Array(1);
+      do { window.crypto.getRandomValues(buf); } while (buf[0] >= limit);
+      return buf[0] % max;
+    }
+    return Math.floor(Math.random() * max);
+  }
   function shuffle(arr) {
     const a = arr.slice();
     for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = cryptoRandInt(i + 1);
       const tmp = a[i]; a[i] = a[j]; a[j] = tmp;
     }
     return a;
@@ -2442,8 +2477,8 @@
       }
 
       function findFreeRoomCode(attempt) {
-        if (attempt >= 6) return Promise.resolve(String(Math.floor(100000 + Math.random() * 900000)));
-        const candidate = String(Math.floor(1000 + Math.random() * 9000));
+        if (attempt >= 6) return Promise.resolve(String(100000 + cryptoRandomInt(900000)));
+        const candidate = String(1000 + cryptoRandomInt(9000));
         return fbGet("salas/" + candidate + "/state").then(function (existing) {
           if (!existing) {
             return candidate;
