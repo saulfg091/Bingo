@@ -1070,20 +1070,62 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: clamp(10px, 1.1vh, 14px) clamp(14px, 1.4vw, 22px);
+      gap: clamp(6px, 0.7vw, 12px);
+      padding: clamp(8px, 1vh, 12px) clamp(10px, 1.1vw, 18px);
       background: var(--card-bg);
       border: 4px solid var(--card-border);
       border-radius: 20px;
       box-shadow: var(--card-shadow);
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
+      width: 100%;
     }
 
     .controls-group {
       display: flex;
       align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
+      gap: clamp(5px, 0.55vw, 9px);
+      flex: 1 1 0%;
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    .controls .btn-primary,
+    .controls .btn-secondary,
+    .controls .speed-select {
+      flex: 1 1 auto;
+      min-width: 0;
+      white-space: nowrap;
+      padding: clamp(8px, 1vh, 13px) clamp(8px, 0.95vw, 18px);
+      font-size: clamp(0.76rem, 0.98vw, 1.16rem);
+    }
+
+    .controls .btn-primary {
+      flex: 1.65 1 auto;
+      padding: clamp(9px, 1.1vh, 14px) clamp(12px, 1.3vw, 24px);
+      font-size: clamp(0.84rem, 1.15vw, 1.32rem);
+    }
+
+    .controls .speed-select {
+      flex: 0.75 0 auto;
+      text-align: center;
+      padding: clamp(8px, 1vh, 12px) clamp(6px, 0.7vw, 12px);
+    }
+
+    @media (max-width: 1060px) {
+      .controls {
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+      .controls-group {
+        flex: 1 1 100%;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      .controls .btn-primary,
+      .controls .btn-secondary,
+      .controls .speed-select {
+        flex: 1 1 auto;
+      }
     }
 
     .btn-primary {
@@ -1493,9 +1535,9 @@
         justify-content: center;
       }
       .controls-group { gap: 5px; justify-content: center; }
-      .btn-primary { padding: 7px 14px; font-size: 0.8rem; border-width: 2px; box-shadow: 0 3px 0 #d97706; }
-      .btn-secondary { padding: 6px 9px; font-size: 0.72rem; border-width: 2px; box-shadow: 0 3px 0 var(--btn-sec-shadow); }
-      .speed-select { padding: 5px 7px; font-size: 0.72rem; border-width: 2px; }
+      .controls .btn-primary { padding: 7px 12px; font-size: 0.78rem; border-width: 2px; box-shadow: 0 3px 0 #d97706; flex: 1 1 auto; }
+      .controls .btn-secondary { padding: 6px 8px; font-size: 0.7rem; border-width: 2px; box-shadow: 0 3px 0 var(--btn-sec-shadow); flex: 1 1 auto; }
+      .controls .speed-select { padding: 5px 6px; font-size: 0.7rem; border-width: 2px; flex: 0 0 auto; }
     }
 
     /* Compact Phone Landscape Mode (e.g. iPhone rotated sideways) */
@@ -1591,25 +1633,26 @@
         border-radius: 12px;
         flex-wrap: nowrap;
         justify-content: space-between;
+        overflow-x: auto;
       }
       .controls-group { gap: 5px; flex-wrap: nowrap; }
-      .btn-primary {
-        padding: 5px 14px;
-        font-size: 0.78rem;
+      .controls .btn-primary {
+        padding: 5px 12px;
+        font-size: 0.76rem;
         border-width: 2px;
         box-shadow: 0 3px 0 #d97706;
         white-space: nowrap;
       }
-      .btn-secondary {
-        padding: 5px 10px;
-        font-size: 0.72rem;
+      .controls .btn-secondary {
+        padding: 5px 9px;
+        font-size: 0.7rem;
         border-width: 2px;
         box-shadow: 0 2px 0 var(--btn-sec-shadow);
         white-space: nowrap;
       }
-      .speed-select {
+      .controls .speed-select {
         padding: 4px 6px;
-        font-size: 0.72rem;
+        font-size: 0.7rem;
         border-width: 2px;
       }
     }
