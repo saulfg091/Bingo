@@ -1,0 +1,121 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "salas": {
+      ".read": false,
+      "$code": {
+        ".read": false,
+        ".write": "auth != null && $code.matches(/^\\d{4}(\\d{2})?$/) && ((!data.exists() && newData.child('hostUid').val() === auth.uid) || (data.child('hostUid').val() === auth.uid && !newData.exists()))",
+        "hostUid": {
+          ".read": false,
+          ".validate": "newData.isString() && newData.val() === auth.uid"
+        },
+        "createdAt": {
+          ".read": false,
+          ".validate": "newData.isNumber()"
+        },
+        "state": {
+          ".read": "auth != null && $code.matches(/^\\d{4}(\\d{2})?$/)",
+          ".write": "auth != null && root.child('salas').child($code).child('hostUid').val() === auth.uid",
+          ".validate": "newData.hasChildren(['mode', 'roundId', 'roundEnded', 'updatedAt'])",
+          "mode": {
+            ".validate": "newData.val() === 75 || newData.val() === 90"
+          },
+          "drawn": {
+            "$idx": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 90"
+            }
+          },
+          "roundId": {
+            ".validate": "newData.isNumber()"
+          },
+          "roundEnded": {
+            ".validate": "newData.isBoolean()"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "notice": {
+          ".read": "auth != null && $code.matches(/^\\d{4}(\\d{2})?$/)",
+          ".write": "auth != null && root.child('salas').child($code).child('hostUid').val() === auth.uid",
+          ".validate": "newData.hasChildren(['text', 'ts'])",
+          "text": {
+            ".validate": "newData.isString() && newData.val().length <= 160"
+          },
+          "ts": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "players": {
+          ".read": "auth != null && root.child('salas').child($code).child('hostUid').val() === auth.uid",
+          "$pid": {
+            ".read": "auth != null && ($pid === auth.uid || root.child('salas').child($code).child('hostUid').val() === auth.uid)",
+            ".write": "auth != null && $pid === auth.uid && root.child('salas').child($code).exists()",
+            ".validate": "$pid.matches(/^[A-Za-z0-9_-]{2,128}$/) && newData.hasChildren(['name', 'card', 'joinedAt'])",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 18"
+            },
+            "card": {
+              ".validate": "newData.hasChildren()"
+            },
+            "joinedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "claims": {
+          ".read": "auth != null && root.child('salas').child($code).child('hostUid').val() === auth.uid",
+          ".write": "auth != null && root.child('salas').child($code).child('hostUid').val() === auth.uid",
+          "$cid": {
+            ".read": "auth != null && (data.child('playerId').val() === auth.uid || root.child('salas').child($code).child('hostUid').val() === auth.uid)",
+            ".write": "auth != null && root.child('salas').child($code).exists() && ((!data.exists() && newData.child('playerId').val() === auth.uid && newData.child('status').val() === 'pending') || root.child('salas').child($code).child('hostUid').val() === auth.uid)",
+            ".validate": "newData.hasChildren(['playerId', 'name', 'claim', 'status', 'ts'])",
+            "playerId": {
+              ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{2,128}$/)"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 18"
+            },
+            "claim": {
+              ".validate": "newData.val() === 'line' || newData.val() === 'bingo'"
+            },
+            "roundId": {
+              ".validate": "newData.isNumber()"
+            },
+            "status": {
+              ".validate": "newData.val() === 'pending' || newData.val() === 'ok' || newData.val() === 'bad'"
+            },
+            "missing": {
+              "$idx": {
+                ".validate": "newData.isNumber()"
+              }
+            },
+            "reason": {
+              ".validate": "newData.isString() && newData.val().length <= 40"
+            },
+            "ts": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}
