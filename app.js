@@ -2548,10 +2548,11 @@
         let closeLine = 0;
         const drawnSet = new Set(state.drawn);
         players.forEach(function (p) {
-          if (!p || !Array.isArray(p.card) || !p.card.length) return;
-          const totalCheck = verifyClaimOnHost("bingo", p.card, state.drawn);
+          const card = normalizeCardMatrix(p && p.card);
+          if (!card.length) return;
+          const totalCheck = verifyClaimOnHost("bingo", card, state.drawn);
           if (!totalCheck.ok && totalCheck.missing.length === 1) closeBingo++;
-          const lineCheck = verifyClaimOnHost("line", p.card, state.drawn);
+          const lineCheck = verifyClaimOnHost("line", card, state.drawn);
           if (!lineCheck.ok && lineCheck.missing.length === 1) closeLine++;
         });
         if (closeBingo > 0) {
@@ -2577,8 +2578,51 @@
         }).catch(function () {});
       }
 
-      function verifyClaimOnHost(claimType, card, drawnArr) {
-        if (!Array.isArray(card) || !card.length) return { ok: false, missing: [] };
+      function normalizeCardMatrix(rawCard) {
+        if (!rawCard || typeof rawCard !== "object") return [];
+        const rawRows = Array.isArray(rawCard)
+          ? rawCard
+          : Object.keys(rawCard)
+              .sort(function (a, b) { return Number(a) - Number(b); })
+              .map(function (k) { return rawCard[k]; });
+        if (!rawRows.length) return [];
+        let maxCols = 0;
+        const parsedRows = rawRows.map(function (row) {
+          const out = {};
+          if (!row || typeof row !== "object") return out;
+          if (Array.isArray(row)) {
+            for (let c = 0; c < row.length; c++) {
+              const v = row[c];
+              if (v === "FREE" || (typeof v === "number" && isFinite(v))) {
+                out[c] = v;
+                if (c + 1 > maxCols) maxCols = c + 1;
+              }
+            }
+          } else {
+            Object.keys(row).forEach(function (k) {
+              const c = Number(k);
+              const v = row[k];
+              if (isFinite(c) && c >= 0 && (v === "FREE" || (typeof v === "number" && isFinite(v)))) {
+                out[c] = v;
+                if (c + 1 > maxCols) maxCols = c + 1;
+              }
+            });
+          }
+          return out;
+        });
+        const expectedCols = state.mode === 90 ? Math.max(maxCols, 9) : (state.mode === 75 ? Math.max(maxCols, 5) : Math.max(maxCols, 3));
+        return parsedRows.map(function (rowMap) {
+          const dense = new Array(expectedCols);
+          for (let c = 0; c < expectedCols; c++) {
+            dense[c] = Object.prototype.hasOwnProperty.call(rowMap, c) ? rowMap[c] : null;
+          }
+          return dense;
+        });
+      }
+
+      function verifyClaimOnHost(claimType, rawCard, drawnArr) {
+        const card = normalizeCardMatrix(rawCard);
+        if (!card.length) return { ok: false, missing: [] };
         const drawnSet = new Set(drawnArr);
         if (claimType === "line") {
           let bestMissing = null;
@@ -2586,8 +2630,9 @@
             const miss = [];
             let hasNum = false;
             coords.forEach(function (rc) {
-              const v = card[rc[0]] ? card[rc[0]][rc[1]] : null;
-              if (v !== null && v !== "FREE") {
+              const row = card[rc[0]];
+              const v = row ? row[rc[1]] : null;
+              if (typeof v === "number" && isFinite(v)) {
                 hasNum = true;
                 if (!drawnSet.has(v)) miss.push(v);
               }
@@ -2619,15 +2664,16 @@
         for (let r = 0; r < card.length; r++) {
           for (let c = 0; c < card[r].length; c++) {
             const v = card[r][c];
-            if (v !== null && v !== "FREE" && !drawnSet.has(v)) missing.push(v);
+            if (typeof v === "number" && isFinite(v) && !drawnSet.has(v)) missing.push(v);
           }
         }
         return { ok: missing.length === 0, missing: missing.slice(0, 8) };
       }
 
-      function renderCelebrationWinnerCard(card, drawnArr) {
+      function renderCelebrationWinnerCard(rawCard, drawnArr) {
         if (!celebrationWinnerCard) return;
-        if (!Array.isArray(card) || !card.length) {
+        const card = normalizeCardMatrix(rawCard);
+        if (!card.length) {
           celebrationWinnerCard.style.display = "none";
           celebrationWinnerCard.innerHTML = "";
           return;
@@ -2641,7 +2687,7 @@
           for (let c = 0; c < cols; c++) {
             const v = card[r][c];
             const d = document.createElement("div");
-            if (v === null) d.className = "celeb-cell empty";
+            if (v === null || v === undefined) d.className = "celeb-cell empty";
             else if (v === "FREE") { d.className = "celeb-cell free"; d.textContent = "★"; }
             else {
               d.className = "celeb-cell" + (drawnSet.has(v) ? " hit" : "");
@@ -2685,7 +2731,16 @@
       }
 
       function getRoomUrl(code) {
-        if (location.protocol === "file:") return "";
+        let overrideBase = "";
+        try {
+          overrideBase = (typeof window.BINGO_HOSTED_URL === "string" && window.BINGO_HOSTED_URL.trim())
+            ? window.BINGO_HOSTED_URL.trim()
+            : (localStorage.getItem("bingo_hosted_web_url") || "").trim();
+        } catch (e) {}
+        if (overrideBase && /^https?:\/\//i.test(overrideBase)) {
+          return overrideBase.replace(/\/+$/, "") + "/?sala=" + encodeURIComponent(code);
+        }
+        if (location.protocol === "file:" || location.protocol === "wgt:") return "";
         return location.origin + location.pathname + "?sala=" + encodeURIComponent(code);
       }
 
@@ -2755,9 +2810,10 @@
               ? fbGet("salas/" + activeCode + "/players/" + pid + "/card")
               : Promise.resolve(null);
 
-            cardPromise.then(function (officialCard) {
+            cardPromise.then(function (rawOfficialCard) {
               if (hostRoomCode !== activeCode) return;
-              if (!Array.isArray(officialCard) || !officialCard.length) {
+              const officialCard = normalizeCardMatrix(rawOfficialCard);
+              if (!officialCard.length) {
                 fbPatch("salas/" + activeCode + "/claims/" + cid, {
                   status: "bad",
                   missing: [],
@@ -3494,6 +3550,35 @@
           cookieBanner.classList.add("show");
         }
       })();
+
+      // Optional bridge for Samsung Tizen TV remote control (tizen-tv.js)
+      window.__bingoTV = {
+        draw: function () { ensureAudio(); requestWakeLock(); drawBall(); },
+        toggleAuto: function () { ensureAudio(); requestWakeLock(); toggleAuto(); },
+        repeat: repeatLastBall,
+        undo: undoBall,
+        celebrateLine: function () { ensureAudio(); triggerCelebration("line"); },
+        celebrateBingo: function () { ensureAudio(); triggerCelebration("bingo"); },
+        openRoom: function () {
+          roomJoinForm.style.display = "none";
+          roomStartArea.style.display = hostRoomCode ? "none" : "flex";
+          roomActiveArea.style.display = hostRoomCode ? "block" : "none";
+          roomModal.classList.add("show");
+          if (!hostRoomCode) startHostRoom();
+        },
+        closeTopModal: function () {
+          if (celebrationOverlay.classList.contains("show")) { celebrationOverlay.classList.remove("show"); return true; }
+          if (settingsModal.classList.contains("show")) { settingsModal.classList.remove("show"); return true; }
+          if (resetModal.classList.contains("show")) { resetModal.classList.remove("show"); return true; }
+          if (roomModal.classList.contains("show")) { roomModal.classList.remove("show"); return true; }
+          if (cardModal.classList.contains("show")) { cardModal.classList.remove("show"); return true; }
+          if (legalModal.classList.contains("show")) { legalModal.classList.remove("show"); return true; }
+          if (checkerModal.classList.contains("show")) { checkerModal.classList.remove("show"); return true; }
+          if (statsModal.classList.contains("show")) { statsModal.classList.remove("show"); return true; }
+          return false;
+        },
+        showToast: showToast
+      };
 
       // Register PWA Service Worker (only on HTTPS or localhost)
       if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
